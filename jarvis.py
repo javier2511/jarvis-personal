@@ -53,7 +53,7 @@ class Jarvis:
 
     @staticmethod
     def _normalizar_resultado(resultado: Any) -> Tuple[str, List[Dict[str, Any]]]:
-        """Extrae el texto hablado y las acciones posteriores.
+        """Extrae el texto visible y las acciones posteriores.
 
         Mantiene compatibilidad con resultados antiguos de tipo ``str`` y con
         respuestas estructuradas que usen ``texto``, ``briefing`` o
@@ -86,6 +86,13 @@ class Jarvis:
                     acciones.append(accion)
 
         return str(texto), acciones
+
+    @classmethod
+    def separar_respuesta(cls, resultado: Any) -> Tuple[str, str, List[Dict[str, Any]]]:
+        """Mantiene la lectura habitual salvo que el servicio defina otra."""
+        texto, acciones = cls._normalizar_resultado(resultado)
+        voz = resultado.get("texto_voz") if isinstance(resultado, dict) else None
+        return texto, voz if isinstance(voz, str) else texto, acciones
 
     def ejecutar_acciones_posteriores(self, acciones: List[Dict[str, Any]]):
         """Procesa acciones posteriores al habla.
@@ -169,12 +176,12 @@ class Jarvis:
             }
 
         resultado_crudo = self.procesar_comando(texto_limpio)
-        texto_respuesta, acciones = self._normalizar_resultado(resultado_crudo)
+        texto_respuesta, texto_voz, acciones = self.separar_respuesta(resultado_crudo)
 
         if not texto_respuesta:
             texto_respuesta = "La acción terminó, pero no recibí una respuesta para leer."
 
-        self.hablar(texto_respuesta)
+        self.hablar(texto_voz or texto_respuesta)
         self.ejecutar_acciones_posteriores(acciones)
 
         return {

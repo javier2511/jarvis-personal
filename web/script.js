@@ -194,14 +194,48 @@ async function playVoice(blob) {
   }
 }
 
+function showEmails({encabezado, mensajes}) {
+  const reply = message(encabezado);
+  reply.classList.add('mail-list');
+  for (const mail of mensajes) {
+    const item = document.createElement('section');
+    const subject = document.createElement('strong');
+    subject.textContent = mail.asunto;
+    const sender = document.createElement('small');
+    sender.textContent = mail.remitente;
+    const preview = document.createElement('p');
+    preview.textContent = mail.resumen;
+    item.append(subject, sender, preview);
+    if (mail.detalle && mail.detalle !== mail.resumen) {
+      const details = document.createElement('details');
+      const toggle = document.createElement('summary');
+      toggle.textContent = 'Ver mensaje';
+      const bodyText = document.createElement('p');
+      bodyText.textContent = mail.detalle;
+      details.append(toggle, bodyText);
+      details.ontoggle = () => {
+        toggle.textContent = details.open ? 'Ocultar mensaje' : 'Ver mensaje';
+        preview.hidden = details.open;
+      };
+      item.append(details);
+    }
+    reply.append(item);
+  }
+  reply.scrollIntoView({block:'start'});
+  return reply;
+}
+
 async function run(text, recording) {
   $('notice').textContent = '';
   setState('thinking');
   if (text) message(text,true);
+  let emailList = false;
   try {
     const data = recording ? await api('/audio','POST',recording) : await api('/comando','POST',{texto:text});
     if (!text) message(data.usuario,true);
-    const reply = message(data.resultado);
+    emailList = Boolean(data.correos?.mensajes?.length);
+    const reply = emailList ? showEmails(data.correos) : message(data.resultado);
+    const spoken = data.texto_voz ?? data.resultado;
     for (const action of data.acciones || []) {
       if (action.tipo !== 'abrir_url') continue;
       const url = new URL(action.url);
@@ -230,12 +264,12 @@ async function run(text, recording) {
       reply.append(button);
       // El modo silencioso y las interrupciones no deben iniciar música.
       try {
-        if (!muted && await speak(data.resultado)) await button.onclick();
+        if (!muted && await speak(spoken)) await button.onclick();
       } finally {
         button.hidden = false;
       }
     } else if (!muted) {
-      await speak(data.resultado);
+      await speak(spoken);
     }
   } catch(e) {
     if (name) {
@@ -244,7 +278,7 @@ async function run(text, recording) {
       } else message(e.message);
     }
   } finally {
-    messages.scrollTop = messages.scrollHeight;
+    if (!emailList) messages.scrollTop = messages.scrollHeight;
     setState('idle');
   }
 }

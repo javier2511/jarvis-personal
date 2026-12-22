@@ -3,6 +3,7 @@ import threading
 import math
 from datetime import datetime
 
+from history import guardar_evento
 from jarvis import Jarvis
 from memory import cargar_memoria
 from session import obtener_contexto
@@ -147,8 +148,10 @@ def procesar_comando(texto_usuario):
     try:
         set_estado("pensando")
 
-        interpretacion = interpretar_comando(texto_usuario)
-        resultado = ejecutar_interpretacion(interpretacion)
+        interpretacion = jarvis.interpretar(texto_usuario)
+        resultado, texto_voz, _ = Jarvis.separar_respuesta(
+            jarvis.ejecutar(interpretacion)
+        )
 
         guardar_evento(
             usuario=texto_usuario,
@@ -160,7 +163,7 @@ def procesar_comando(texto_usuario):
         actualizar_info()
 
         set_estado("hablando")
-        hablar(resultado)
+        jarvis.hablar(texto_voz)
 
         set_estado("en_espera")
 
@@ -174,7 +177,7 @@ def procesar_comando(texto_usuario):
 
         escribir_textbox(respuesta_box, f"Ocurrió un error: {error}")
         set_estado("error")
-        hablar("Ocurrió un error")
+        jarvis.hablar("Ocurrió un error")
         set_estado("en_espera")
 
 

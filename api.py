@@ -68,7 +68,7 @@ def _preparar_respuesta(
 ) -> Dict[str, Any]:
     """Convierte cualquier resultado de Jarvis a un contrato web estable."""
 
-    texto_respuesta, acciones = jarvis._normalizar_resultado(resultado_crudo)
+    texto_respuesta, texto_voz, acciones = jarvis.separar_respuesta(resultado_crudo)
 
     if not texto_respuesta:
         texto_respuesta = (
@@ -79,13 +79,18 @@ def _preparar_respuesta(
     posteriores = [a for a in acciones if a.get("modulo") == "spotify"]
     accion_id = session.preparar_accion(texto_respuesta, posteriores)
 
-    return {
+    respuesta = {
         "usuario": texto_usuario,
         "resultado": texto_respuesta,
+        "texto_voz": texto_voz or texto_respuesta,
         "acciones": acciones,
         "accion_id": accion_id,
         "estado": jarvis.estado,
     }
+    # El detalle completo sólo se envía a la pantalla, fuera del historial y de la voz.
+    if isinstance(resultado_crudo, dict) and "correos" in resultado_crudo:
+        respuesta["correos"] = resultado_crudo["correos"]
+    return respuesta
 
 
 # -----------------------------------------------------------------------------

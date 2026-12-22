@@ -3,6 +3,7 @@ import threading
 
 from brain import interpretar_comando
 from router import ejecutar_interpretacion
+from jarvis import Jarvis
 from history import guardar_evento
 from voice import escuchar, hablar
 
@@ -38,7 +39,9 @@ def procesar_comando(texto_usuario):
         status_label.configure(text="Estado: Pensando...")
 
         interpretacion = interpretar_comando(texto_usuario)
-        resultado = ejecutar_interpretacion(interpretacion)
+        resultado, texto_voz, _ = Jarvis.separar_respuesta(
+            ejecutar_interpretacion(interpretacion)
+        )
 
         guardar_evento(
             usuario=texto_usuario,
@@ -48,7 +51,7 @@ def procesar_comando(texto_usuario):
 
         escribir_respuesta(resultado)
         status_label.configure(text="Estado: Respondiendo...")
-        hablar(resultado)
+        hablar(texto_voz)
 
         status_label.configure(text="Estado: En espera")
 

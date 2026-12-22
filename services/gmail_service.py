@@ -4,6 +4,7 @@ import base64
 import os
 from datetime import datetime, timedelta
 from email.header import decode_header, make_header
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Dict, List
 from zoneinfo import ZoneInfo
@@ -16,6 +17,33 @@ from services.calendar_service import SCOPES
 
 
 MEXICO_TZ = ZoneInfo("America/Mexico_City")
+
+
+class _TextoHTML(HTMLParser):
+    """Convierte correos HTML en texto sin cargar imágenes ni ejecutar contenido."""
+
+    def __init__(self):
+        super().__init__()
+        self.partes = []
+        self.omitir = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in {"head", "style", "script", "template"}:
+            self.omitir += 1
+        elif not self.omitir and tag in {"br", "p", "li", "div", "tr", "h1", "h2"}:
+            self.partes.append("\n")
+
+    def handle_endtag(self, tag):
+        if tag in {"head", "style", "script", "template"}:
+            self.omitir = max(0, self.omitir - 1)
+
+    def handle_data(self, data):
+        if not self.omitir:
+            self.partes.append(data)
+
+    def texto(self):
+        lineas = "".join(self.partes).splitlines()
+        return "\n".join(linea.strip() for linea in lineas if linea.strip())
 
 
 class GmailService:
@@ -112,28 +140,37 @@ class GmailService:
             if item.get("name")
         }
 
-    @staticmethod
-    def _extraer_texto_payload(payload: Dict[str, Any]) -> str:
-        mime_type = payload.get("mimeType", "")
-        body = payload.get("body", {}) or {}
-        data = body.get("data")
-
-        if mime_type == "text/plain" and data:
-            try:
-                padding = "=" * (-len(data) % 4)
-                decoded = base64.urlsafe_b64decode(data + padding)
-                return decoded.decode(
-                    "utf-8",
-                    errors="replace",
-                ).strip()
-            except Exception:
-                pass
-
-        for parte in payload.get("parts", []) or []:
-            texto = GmailService._extraer_texto_payload(parte)
+    @classmethod
+    def _extraer_texto_payload(cls, payload: Dict[str, Any]) -> str:
+        # Preferir texto plano incluso cuando la parte HTML viene primero.
+        for tipo in ("text/plain", "text/html"):
+            texto = cls._leer_parte(payload, tipo)
             if texto:
                 return texto
+        return ""
 
+    @classmethod
+    def _leer_parte(cls, parte: Dict[str, Any], tipo: str) -> str:
+        if parte.get("filename"):
+            return ""
+        data = (parte.get("body") or {}).get("data")
+        if parte.get("mimeType") == tipo and data:
+            try:
+                contenido = base64.urlsafe_b64decode(data + "=" * (-len(data) % 4))
+            except ValueError:
+                return ""
+            texto = contenido.decode("utf-8", errors="replace").strip()
+            if tipo == "text/html":
+                parser = _TextoHTML()
+                parser.feed(texto)
+                parser.close()
+                return parser.texto()
+            return texto
+
+        for hija in parte.get("parts") or []:
+            texto = cls._leer_parte(hija, tipo)
+            if texto:
+                return texto
         return ""
 
     def _obtener_mensaje(self, message_id: str) -> Dict[str, Any]:
@@ -166,9 +203,6 @@ class GmailService:
                 fecha_local = None
 
         cuerpo = self._extraer_texto_payload(payload)
-
-        if len(cuerpo) > 1400:
-            cuerpo = cuerpo[:1400].rstrip() + "..."
 
         return {
             "id": mensaje.get("id"),
@@ -228,40 +262,35 @@ class GmailService:
     def _resumir_lista(
         mensajes: List[Dict[str, Any]],
         encabezado: str,
-    ) -> str:
+    ) -> dict[str, Any] | str:
         if not mensajes:
             return "No encontré correos que coincidan."
 
-        partes = [encabezado]
-
+        lineas = [encabezado]
+        correos = []
         for mensaje in mensajes:
-            remitente = (
-                mensaje.get("remitente")
-                or "remitente desconocido"
-            )
-            asunto = (
-                mensaje.get("asunto")
-                or "(Sin asunto)"
-            )
-            snippet = (
-                mensaje.get("snippet")
-                or mensaje.get("cuerpo")
-                or ""
-            ).strip()
+            remitente = mensaje.get("remitente") or "remitente desconocido"
+            asunto = (mensaje.get("asunto") or "").strip() or "(Sin asunto)"
+            cuerpo = (mensaje.get("cuerpo") or "").strip()
+            contenido = (mensaje.get("snippet") or "").strip() or cuerpo
+            resumen = contenido if len(contenido) <= 180 else contenido[:177].rstrip() + "..."
+            linea = f"De {remitente}: {asunto}"
+            lineas.append(f"{linea}. {resumen}" if resumen else linea)
+            correos.append({
+                "asunto": asunto,
+                "remitente": remitente,
+                "resumen": resumen,
+                "detalle": cuerpo or contenido,
+            })
 
-            if len(snippet) > 180:
-                snippet = snippet[:177].rstrip() + "..."
+        # Construir la lectura desde los encabezados, sin analizar el texto visible.
+        return {
+            "texto": "\n".join(lineas),
+            "texto_voz": "\n".join(correo["asunto"] for correo in correos),
+            "correos": {"encabezado": encabezado, "mensajes": correos},
+        }
 
-            texto = f"De {remitente}: {asunto}"
-
-            if snippet:
-                texto += f". {snippet}"
-
-            partes.append(texto)
-
-        return "\n".join(partes)
-
-    def correos_hoy(self, limite: int = 8) -> str:
+    def correos_hoy(self, limite: int = 8) -> dict[str, Any] | str:
         hoy = datetime.now(MEXICO_TZ).date()
         manana = hoy + timedelta(days=1)
 
@@ -284,7 +313,7 @@ class GmailService:
             f"Tienes {len(mensajes)} correos relevantes de hoy.",
         )
 
-    def importantes(self, limite: int = 6) -> str:
+    def importantes(self, limite: int = 6) -> dict[str, Any] | str:
         query = (
             "(is:important OR is:unread) "
             "newer_than:7d "
@@ -313,7 +342,7 @@ class GmailService:
         self,
         consulta: str,
         limite: int = 6,
-    ) -> str:
+    ) -> dict[str, Any] | str:
         consulta = (consulta or "").strip()
 
         if not consulta:
@@ -338,7 +367,7 @@ class GmailService:
         self,
         remitente: str,
         limite: int = 6,
-    ) -> str:
+    ) -> dict[str, Any] | str:
         remitente = (remitente or "").strip()
 
         if not remitente:
@@ -365,7 +394,7 @@ class GmailService:
             f"Encontré {len(mensajes)} correos recientes de {remitente}.",
         )
 
-    def ultimos(self, limite: int = 5) -> str:
+    def ultimos(self, limite: int = 5) -> dict[str, Any] | str:
         mensajes = self._buscar(
             "-category:promotions -category:social",
             limite=limite,

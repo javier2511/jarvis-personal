@@ -1,4 +1,5 @@
 """Pruebas locales. Ejecutar desde la raíz con python -m unittest discover -s tests."""
+import base64
 import json
 import os
 import secrets
@@ -144,3 +145,60 @@ class PersonalTest(unittest.TestCase):
             r = self.client.post("/voz",json={"texto":"Hola"})
             self.assertEqual(r.content,b"audio simulado")
             self.assertFalse(rutas[0].exists())
+
+    def test_gmail_solo_lee_asuntos(self):
+        mensajes = [
+            {"remitente": "Ana <ana@example.org>", "asunto": "Re: Cita a las 10:30",
+             "snippet": "Te mando los documentos.", "cuerpo": "Detalle privado " * 130},
+            {"remitente": "Luis", "asunto": "  ", "cuerpo": "Folio 123456"},
+        ]
+        for accion in ("correos_hoy", "importantes", "ultimos", "buscar", "de_remitente"):
+            solicitud = {"modulo":"gmail","accion":accion,
+                         "parametros":{"consulta":"cita","remitente":"Ana"}}
+            with self.subTest(accion=accion), \
+                 patch.object(self.api.jarvis, "interpretar", return_value=solicitud), \
+                 patch.object(self.router.gmail, "_buscar", return_value=mensajes):
+                datos = self.client.post("/comando",json={"texto":"Mis correos"}).json()
+                self.assertEqual(datos["texto_voz"],"Re: Cita a las 10:30\n(Sin asunto)")
+                self.assertIn("Ana <ana@example.org>", datos["resultado"])
+                self.assertIn("Te mando los documentos.", datos["resultado"])
+                self.assertIn("Folio 123456", datos["resultado"])
+                primero = datos["correos"]["mensajes"][0]
+                self.assertEqual(primero["detalle"], mensajes[0]["cuerpo"].strip())
+        turnos = self.client.get("/sesion").json()["turnos"]
+        self.assertNotIn("Detalle privado", str(turnos))
+
+    def test_gmail_voz_web_y_local(self):
+        orden = {"modulo":"gmail","accion":"ultimos"}
+        mensajes = [{"remitente":"Ana", "asunto":"Cita", "snippet":"Folio 567"}]
+        with patch.object(self.api.jarvis, "interpretar", return_value=orden), \
+             patch.object(self.router.gmail, "_buscar", return_value=mensajes), \
+             patch.object(self.api.openai_client.audio.transcriptions, "create",
+                          return_value=SimpleNamespace(text="Últimos correos")), \
+             patch.object(self.api.jarvis, "escuchar", return_value="Últimos correos"), \
+             patch.object(self.api.jarvis, "hablar") as hablar:
+            datos = self.client.post("/audio", files={"audio":("test.wav", b"audio")}).json()
+            self.assertEqual(datos["texto_voz"],"Cita")
+            local = self.api.jarvis.ciclo_voz()
+            hablar.assert_called_once_with("Cita")
+            self.assertEqual(datos["resultado"],local["resultado"])
+            self.assertIn("Folio 567",local["resultado"])
+
+    def test_gmail_vacio_y_respuestas_normales(self):
+        with patch.object(self.router.gmail,"_buscar",return_value=[]):
+            respuesta = self.router.gmail.importantes()
+        for resultado in (respuesta, "Hola", {"texto":"Abriendo Maps"}):
+            datos = self.api._preparar_respuesta("consulta",resultado)
+            self.assertTrue(datos["resultado"])
+            self.assertEqual(datos["resultado"],datos["texto_voz"])
+            self.assertNotIn("correos",datos)
+
+    def test_gmail_extrae_texto_sin_adjuntos_ni_etiquetas(self):
+        def parte(tipo, texto):
+            data = base64.urlsafe_b64encode(texto.encode()).decode().rstrip("=")
+            return {"mimeType":tipo, "body":{"data":data}}
+        html = parte("text/html", "<style>privado</style><p>Hola &amp; adiós</p><script>alert(1)</script>")
+        adjunto = dict(parte("text/plain","Adjunto"),filename="documento.txt")
+        extraer = self.router.gmail._extraer_texto_payload
+        self.assertEqual(extraer({"parts":[adjunto,html]}),"Hola & adiós")
+        self.assertEqual(extraer({"parts":[html,parte("text/plain","Texto normal")]}),"Texto normal")

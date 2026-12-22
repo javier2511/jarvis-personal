@@ -118,3 +118,10 @@ dialog p{color:var(--muted);line-height:1.65}
 .preference{display:flex;align-items:center;gap:7px;margin-top:12px;color:#bbcedf;font-size:14px;cursor:pointer}
 .preference input{accent-color:var(--ice);width:16px;height:16px}
 .fact small{display:block;color:var(--ice);margin-bottom:3px}
+
+.mail-list section{border-top:1px solid var(--line);margin-top:15px;padding:14px 0 0}
+.mail-list strong,.mail-list small{display:block}
+.mail-list strong{font-size:16px;font-weight:700}
+.mail-list small{color:var(--muted);font-size:13px}
+.mail-list p{margin:6px 0 0;color:#d3e2f0;font-size:14px}
+.mail-list summary{color:var(--ice);font-size:14px;cursor:pointer;margin-top:6px;width:fit-content}

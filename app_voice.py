@@ -1,5 +1,6 @@
 from brain import interpretar_comando
 from router import ejecutar_interpretacion
+from jarvis import Jarvis
 from history import guardar_evento
 from voice import escuchar, hablar
 
@@ -33,7 +34,9 @@ while True:
 
     try:
         interpretacion = interpretar_comando(texto_usuario)
-        resultado = ejecutar_interpretacion(interpretacion)
+        resultado, texto_voz, _ = Jarvis.separar_respuesta(
+            ejecutar_interpretacion(interpretacion)
+        )
 
         guardar_evento(
             usuario=texto_usuario,
@@ -42,7 +45,7 @@ while True:
         )
 
         print(f"Jarvis: {resultado}")
-        hablar(resultado)
+        hablar(texto_voz)
 
     except Exception as error:
         guardar_evento(

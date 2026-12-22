@@ -21,6 +21,10 @@ El asistente conserva hasta ocho intercambios recientes por sesión en la memori
 
 Los mensajes, el contexto y los recuerdos seleccionados pueden enviarse a OpenAI. Los resúmenes pueden incluir datos de tus servicios conectados. El audio también se procesa con OpenAI. El modo silencioso desactiva la voz de respuesta y deja Spotify pendiente de un toque explícito al terminar una rutina. Para abrir Maps toca el enlace de la respuesta. En Atajos envía el `accion_id` recibido a `POST /accion-despues` como JSON tras leer el resumen, solo cuando exista. El identificador dura cinco minutos y se usa una vez.
 
+## Lectura de correos
+
+Los listados de Gmail muestran asunto, remitente y vista previa. **Ver mensaje** permite leer el texto adicional disponible sin abrir imágenes ni archivos adjuntos. En voz se escuchan solo los asuntos, en el mismo orden. Para que un Atajo de iPhone use la misma lectura, selecciona `texto_voz` al dictar la respuesta de `/comando` o `/audio`. Usa `resultado` para mostrarla en pantalla.
+
 ## Comprobaciones
 
 Ejecuta desde la raíz en un entorno de pruebas sin claves reales.

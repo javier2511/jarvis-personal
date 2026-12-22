@@ -1,6 +1,7 @@
 
 from brain import interpretar_comando
 from router import ejecutar_interpretacion
+from jarvis import Jarvis
 from history import guardar_evento
 
 print("Jarvis iniciado")
@@ -15,7 +16,9 @@ while True:
     try:
         interpretacion = interpretar_comando(texto_usuario)
 
-        resultado = ejecutar_interpretacion(interpretacion)
+        resultado, _, _ = Jarvis.separar_respuesta(
+            ejecutar_interpretacion(interpretacion)
+        )
 
         guardar_evento(
             usuario=texto_usuario,
