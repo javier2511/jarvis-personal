@@ -5,7 +5,7 @@ const audio = $('audio');
 const messages = $('messages');
 let name = '';
 let muted = localStorage.getItem('jarvis-silencio') === '1';
-let recorder, timer, cancelSpeech;
+let recorder, timer, cancelSpeech, idleTimer;
 let state = 'idle';
 
 function setState(next) {
@@ -44,6 +44,8 @@ function resetView() {
 }
 
 function lock() {
+  clearTimeout(idleTimer);
+  cancelSpeech?.();
   name = '';
   $('drawer').close();
   $('preference').checked = false;
@@ -74,6 +76,8 @@ async function api(url, method='GET', data) {
     throw new Error(url === '/acceso' ? 'Clave incorrecta.' : 'Inicia sesión para continuar.');
   }
   if (!response.ok) throw new Error('No se pudo completar la solicitud. Inténtalo de nuevo.');
+  clearTimeout(idleTimer);
+  if (url !== '/salir') idleTimer = setTimeout(lock,30*60*1000);
   return url === '/voz' ? response.blob() : response.json();
 }
 
@@ -120,9 +124,10 @@ $('login').onsubmit = async event => {
 
 $('logout').onclick = async () => {
   try {
+    setState('thinking');
     await api('/salir','POST');
     lock();
-  } catch(e) { $('notice').textContent = e.message; }
+  } catch(e) { setState('idle'); $('notice').textContent = e.message; }
 };
 
 $('restart').onclick = async () => {
@@ -152,6 +157,10 @@ async function speak(text) {
   setState('loading');
   const blob = await api('/voz','POST',{texto:text});
   if (muted) return false;
+  return playVoice(blob);
+}
+
+async function playVoice(blob) {
   const url = URL.createObjectURL(blob);
   try {
     setState('speaking');
@@ -162,6 +171,21 @@ async function speak(text) {
       audio.src = url;
       audio.play().catch(reject);
     });
+  } catch (error) {
+    if (error?.name !== 'NotAllowedError') throw error;
+    // Safari puede requerir un toque para reproducir el primer audio.
+    const play = document.createElement('button');
+    play.className = 'play';
+    play.textContent = 'Escuchar respuesta';
+    play.onclick = async () => {
+      if (state !== 'idle') return;
+      play.remove();
+      try { await playVoice(blob); }
+      catch { $('notice').textContent = 'No pude reproducir el audio.'; }
+      finally { setState('idle'); }
+    };
+    messages.append(play);
+    return false;
   } finally {
     cancelSpeech = audio.onended = audio.onerror = null;
     audio.pause();

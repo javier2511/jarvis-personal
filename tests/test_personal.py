@@ -58,6 +58,16 @@ class PersonalTest(unittest.TestCase):
             anon.cookies.set("session", cookie)
             self.assertEqual(anon.get("/sesion").status_code, 401)
 
+    def test_despliegue(self):
+        with TestClient(self.api.app, base_url="https://testserver") as anon:
+            self.assertEqual(anon.get("/").json()["version"],"3.0")
+            page = anon.get("/web/")
+            self.assertIn("frame-ancestors 'none'",page.headers["content-security-policy"])
+            self.assertEqual(page.headers["cache-control"],"no-store")
+            self.assertEqual(anon.get("/sesion").status_code,401)
+            self.assertEqual(anon.post("/acceso",json={"clave":self.key},
+                                      headers={"sec-fetch-site":"cross-site"}).status_code,403)
+
     def test_conversacion_y_aislamiento(self):
         salida = SimpleNamespace(output_text=json.dumps({
             "modulo":"none","accion":"none","parametros":{"respuesta":"¿Para cuándo?"}

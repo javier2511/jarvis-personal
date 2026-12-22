@@ -109,7 +109,7 @@ class AccionPosterior(BaseModel):
 
 @app.get("/")
 def home() -> Dict[str, str]:
-    return {"mensaje": "Jarvis API funcionando"}
+    return {"mensaje": "Jarvis API funcionando", "version": app.version}
 
 
 @app.post("/comando")
@@ -157,7 +157,7 @@ def generar_voz(comando: Comando):
 def procesar_audio(audio: UploadFile = File(...)) -> Dict[str, Any]:
     extension = Path(audio.filename or "").suffix
 
-    if not extension:
+    if extension.lower() not in {".wav", ".webm", ".m4a", ".mp4", ".ogg", ".mp3", ".mpeg", ".flac"}:
         tipos = {
             "audio/mp4": ".m4a",
             "audio/x-m4a": ".m4a",

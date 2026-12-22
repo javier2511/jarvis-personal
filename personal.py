@@ -39,6 +39,12 @@ async def acceso_privado(request: Request, call_next):
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        if ruta.startswith("/web/"):
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'self'; media-src 'self' blob:; object-src 'none'; "
+                "base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+            )
         return response
     finally:
         if token is not None:
