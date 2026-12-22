@@ -1,172 +1,98 @@
-<!DOCTYPE html>
-<html lang="es">
+<!doctype html>
+<html lang="es-MX">
 <head>
-    <meta charset="UTF-8">
-
-    <meta
-        name="viewport"
-        content="width=device-width, initial-scale=1, viewport-fit=cover"
-    >
-
-    <meta name="theme-color" content="#020711">
-
-    <title>Jarvis</title>
-
-    <link rel="stylesheet" href="/web/style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#040910">
+  <title>Jarvis · Asistente personal</title>
+  <link rel="stylesheet" href="/web/style.css">
+  <script defer src="/web/core.js"></script>
+  <script defer src="/web/script.js"></script>
 </head>
-
-<body>
-    <main class="app-shell">
-
-        <div class="background-grid"></div>
-        <div class="background-glow"></div>
-        <div class="scan-line"></div>
-
-        <header class="topbar">
-            <div>
-                <p class="eyebrow">PERSONAL INTELLIGENCE SYSTEM</p>
-                <h1>JARVIS</h1>
-            </div>
-
-            <div class="connection">
-                <span class="connection-dot"></span>
-                <span>ONLINE</span>
-            </div>
-        </header>
-
-        <section class="system-strip" aria-label="Estado del sistema">
-            <div class="system-chip">
-                <span class="chip-dot"></span>
-                <span>CORE</span>
-                <strong>READY</strong>
-            </div>
-            <div class="system-chip">
-                <span class="chip-dot"></span>
-                <span>VOICE</span>
-                <strong>ACTIVE</strong>
-            </div>
-            <div class="system-chip">
-                <span class="chip-dot"></span>
-                <span>MAPS</span>
-                <strong>LINKED</strong>
-            </div>
-        </section>
-
-        <section class="reactor-section">
-
-            <div class="reactor-frame">
-                <span class="hud-mark hud-mark-one"></span>
-                <span class="hud-mark hud-mark-two"></span>
-                <span class="hud-mark hud-mark-three"></span>
-                <span class="hud-mark hud-mark-four"></span>
-
-                <button
-                    id="reactorButton"
-                    class="reactor"
-                    type="button"
-                    aria-label="Activar micrófono"
-                >
-                    <span class="orbit orbit-one"></span>
-                    <span class="orbit orbit-two"></span>
-                    <span class="orbit orbit-three"></span>
-
-                    <span class="particle particle-one"></span>
-                    <span class="particle particle-two"></span>
-                    <span class="particle particle-three"></span>
-
-                    <span class="reactor-center">
-                        <span class="reactor-light"></span>
-                    </span>
-                </button>
-            </div>
-
-            <p id="status" class="status">Toca el reactor para hablar</p>
-
-            <p id="recordingHint" class="recording-hint">
-                Un toque inicia · Otro toque termina
-            </p>
-        </section>
-
-        <section class="conversation-panel">
-
-            <article class="message-card user-card">
-                <div class="message-header">
-                    <span>TÚ</span>
-                    <span id="userState">ESPERANDO</span>
-                </div>
-
-                <p id="userText">
-                    Tu comando aparecerá aquí.
-                </p>
-            </article>
-
-            <article class="message-card jarvis-card">
-                <div class="message-header">
-                    <span>JARVIS</span>
-                    <span id="jarvisState">LISTO</span>
-                </div>
-
-                <p id="jarvisText">
-                    Todos los sistemas están operativos, Javier.
-                </p>
-            </article>
-
-        </section>
-
-        <section class="command-console">
-            <div class="console-header">
-                <span>COMMAND TERMINAL</span>
-
-                <label class="silent-toggle">
-                    <input id="silentMode" type="checkbox">
-                    <span class="toggle-track">
-                        <span class="toggle-thumb"></span>
-                    </span>
-                    <span>SILENCIOSO</span>
-                </label>
-            </div>
-
-            <div class="command-row">
-                <span class="prompt-symbol">&gt;</span>
-
-                <input
-                    id="textCommand"
-                    type="text"
-                    autocomplete="off"
-                    enterkeyhint="send"
-                    placeholder="Escribe un comando..."
-                    aria-label="Escribe un comando para Jarvis"
-                >
-
-                <button
-                    id="sendCommand"
-                    class="send-command"
-                    type="button"
-                    aria-label="Enviar comando"
-                >
-                    <span>ENVIAR</span>
-                    <span class="send-arrow">↗</span>
-                </button>
-            </div>
-
-            <p class="console-hint">
-                ENTER PARA EJECUTAR · ACTIVA SILENCIOSO PARA RESPUESTAS SIN VOZ
-            </p>
-        </section>
-
-        <footer class="footer">
-            <span>JARVIS CORE</span>
-            <span>V2.1 · DUAL INPUT</span>
-        </footer>
-
-    </main>
-
-    <audio
-        id="jarvisAudio"
-        preload="auto"
-        playsinline
-    ></audio>
-
-    <script src="/web/script.js"></script>
+<body class="locked" data-state="idle">
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
+    <symbol id="brain" viewBox="0 0 24 24"><path d="M12 6a3.5 3.5 0 0 0-7 0v1a4 4 0 0 0-1 7 4 4 0 0 0 2 6 3.5 3.5 0 0 0 6-2V6a3.5 3.5 0 0 1 7 0v1a4 4 0 0 1 1 7 4 4 0 0 1-2 6 3.5 3.5 0 0 1-6-2M5 7q3 0 3 3m-4 4q3 0 3-2m12-5q-3 0-3 3m4 4q-3 0-3-2M9 16l3-2 3 2"/></symbol>
+    <symbol id="speaker" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></symbol>
+    <symbol id="muted" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM17 10l5 5m0-5-5 5"/></symbol>
+    <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v1"/></symbol>
+    <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4m8-4v4M8 14h2m4 0h2m-8 3h2"/></symbol>
+    <symbol id="mail" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="m3 7 9 6 9-6"/></symbol>
+    <symbol id="pulse" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></symbol>
+    <symbol id="music" viewBox="0 0 24 24"><path d="M9 17V5l11-2v12M9 9l11-2"/><ellipse cx="6" cy="17.5" rx="3" ry="2.5"/><ellipse cx="17" cy="15.5" rx="3" ry="2.5"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="add" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+    <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></symbol>
+  </svg>
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 42 44" aria-hidden="true"><path d="M4 24V12L21 2l17 10v20L21 42 5 32" stroke-width="2.6"/><path d="M14 13h14v15l-7 4-9-5" stroke-width="4"/></svg>
+      JARVIS
+    </div>
+    <nav class="private">
+      <span id="connection">En línea</span>
+      <button id="memory"><svg><use href="#brain"/></svg>Memoria</button>
+      <button id="volume" class="icon" aria-label="Silenciar voz" title="Silenciar voz"><svg><use href="#speaker"/></svg></button>
+      <button id="logout" class="icon" aria-label="Cerrar sesión" title="Cerrar sesión"><svg><use href="#lock"/></svg></button>
+    </nav>
+    <span class="public"><svg><use href="#lock"/></svg>Acceso privado</span>
+  </header>
+  <main>
+    <section class="welcome">
+      <time id="date"></time>
+      <h1 id="greeting">Acceso a <em>Jarvis</em></h1>
+    </section>
+    <div class="stage">
+      <canvas id="field" aria-hidden="true"></canvas>
+      <button id="reactor" type="button" aria-label="Activar micrófono" disabled>
+        <canvas id="core" aria-hidden="true"></canvas>
+      </button>
+    </div>
+    <button class="private" id="voice">
+      <span class="levels" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+      <span id="status" aria-live="polite">Toca para hablar</span>
+    </button>
+    <section id="chat" class="private">
+      <div class="chatHead"><strong>Conversación</strong>
+        <button id="restart"><svg><use href="#add"/></svg>Nueva conversación</button>
+      </div>
+      <div id="messages" role="log" aria-live="polite"></div>
+    </section>
+    <section class="console private">
+      <div id="shortcuts">
+        <button data-text="¿Qué tengo en mi agenda hoy?"><svg><use href="#calendar"/></svg>Mi agenda</button>
+        <button data-text="¿Qué correos importantes tengo?"><svg><use href="#mail"/></svg>Mis correos</button>
+        <button data-text="¿Cómo amanecí según WHOOP?"><svg><use href="#pulse"/></svg>Mi salud</button>
+        <button data-text="Reanuda mi música en Spotify"><svg><use href="#music"/></svg>Mi música</button>
+      </div>
+      <form id="command" class="bar">
+        <button id="record" type="button" aria-label="Activar micrófono" class="icon"><svg><use href="#mic"/></svg></button>
+        <input id="text" placeholder="Escribe a Jarvis…" aria-label="Mensaje" maxlength="3000" autocomplete="off" enterkeyhint="send">
+        <button class="send" aria-label="Enviar mensaje"><svg><use href="#arrow"/></svg></button>
+      </form>
+    </section>
+    <form id="login" class="bar public">
+      <svg><use href="#lock"/></svg>
+      <input id="key" placeholder="Clave de acceso" aria-label="Clave de acceso" type="password" autocomplete="current-password" required>
+      <button class="send" aria-label="Entrar"><svg><use href="#arrow"/></svg></button>
+    </form>
+    <p id="notice" role="alert"></p>
+  </main>
+  <dialog id="drawer" aria-labelledby="memoryTitle">
+    <div class="chatHead">
+      <h2 id="memoryTitle"><svg><use href="#brain"/></svg>Memoria</h2>
+      <button class="icon" id="dismiss" aria-label="Cerrar memoria"><svg><use href="#close"/></svg></button>
+    </div>
+    <p>Lo que quieres que Jarvis recuerde entre conversaciones.</p>
+    <form id="remember" class="bar">
+      <input id="fact" aria-label="Nuevo recuerdo" placeholder="Añade un recuerdo…" maxlength="800" required>
+      <button class="send" aria-label="Guardar recuerdo"><svg><use href="#add"/></svg></button>
+    </form>
+    <label class="preference"><input type="checkbox" id="preference"> Usar como preferencia al responder</label>
+    <p id="feedback" role="status"></p>
+    <div id="facts"></div>
+  </dialog>
+  <audio id="audio" playsinline></audio>
 </body>
 </html>

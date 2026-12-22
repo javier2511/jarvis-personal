@@ -33,8 +33,8 @@ class SpotifyService:
             cache_handler=self.cache_handler,
             open_browser=False
         )
-    def obtener_url_autorizacion(self):
-        return self.auth_manager.get_authorize_url()
+    def obtener_url_autorizacion(self, state=None):
+        return self.auth_manager.get_authorize_url(state=state)
 
     def procesar_callback(self, codigo):
         token_info = self.auth_manager.get_access_token(

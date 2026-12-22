@@ -1,11 +1,107 @@
-estado = {
-    "ultimo_modulo": None,
-    "ultima_accion": None
-}
+"""Contexto efímero por sesión. El navegador sólo recibe un identificador firmado."""
+import secrets
+import time
+from collections import deque
+from contextvars import ContextVar
+from dataclasses import dataclass, field
+from threading import RLock
+
+
+@dataclass
+class Conversacion:
+    actividad: float = field(default_factory=time.monotonic)
+    turnos: deque = field(default_factory=lambda: deque(maxlen=8))
+    ultimo_modulo: str | None = None
+    ultima_accion: str | None = None
+    pendientes: dict = field(default_factory=dict)
+
+
+_sesiones = {}
+_lock = RLock()
+_actual = ContextVar("conversacion", default=None)
+_INACTIVIDAD = 30 * 60
+
+
+def seleccionar(sid, crear=True):
+    ahora = time.monotonic()
+    with _lock:
+        for clave, sesion in list(_sesiones.items()):
+            if ahora - sesion.actividad > _INACTIVIDAD:
+                del _sesiones[clave]
+        if not crear and sid not in _sesiones:
+            return None
+        if sid not in _sesiones and len(_sesiones) >= 32:
+            del _sesiones[min(_sesiones, key=lambda k: _sesiones[k].actividad)]
+        sesion = _sesiones.setdefault(sid, Conversacion())
+        sesion.actividad = ahora
+        return _actual.set(sesion)
+
+
+def cerrar(sid):
+    with _lock:
+        _sesiones.pop(sid, None)
+
+
+def liberar(token):
+    _actual.reset(token)
+
+
+def _sesion():
+    if _actual.get() is None:
+        seleccionar("local")
+    return _actual.get()
+
+
+def limpiar(todas=False):
+    with _lock:
+        for sesion in list(_sesiones.values()) if todas else [_sesion()]:
+            sesion.turnos.clear()
+            sesion.pendientes.clear()
+            sesion.ultimo_modulo = sesion.ultima_accion = None
+
 
 def actualizar_estado(modulo, accion):
-    estado["ultimo_modulo"] = modulo
-    estado["ultima_accion"] = accion
+    with _lock:
+        sesion = _sesion()
+        sesion.ultimo_modulo = modulo
+        sesion.ultima_accion = accion
+
+
+def recordar_turno(usuario, respuesta):
+    with _lock:
+        _sesion().turnos.append({
+            "usuario": usuario[:800],
+            "jarvis": respuesta[:1600],
+        })
+
 
 def obtener_contexto():
-    return estado
+    with _lock:
+        sesion = _sesion()
+        return {
+            "ultimo_modulo": sesion.ultimo_modulo,
+            "ultima_accion": sesion.ultima_accion,
+            "turnos": list(sesion.turnos),
+        }
+
+
+def preparar_accion(texto, acciones):
+    if not acciones:
+        return None
+    with _lock:
+        pendientes = _sesion().pendientes
+        if len(pendientes) >= 10:
+            pendientes.pop(next(iter(pendientes)))
+        clave = secrets.token_urlsafe(24)
+        pendientes[clave] = (time.monotonic(), texto, acciones)
+        return clave
+
+
+def consumir_accion(clave, texto):
+    with _lock:
+        pendientes = _sesion().pendientes
+        # Compatibilidad con Atajos que sólo devuelven el texto del resumen.
+        if not clave and texto:
+            clave = next((k for k, v in reversed(pendientes.items()) if v[1] == texto), None)
+        dato = pendientes.pop(clave, None)
+        return dato[2] if dato and time.monotonic() - dato[0] < 300 else []

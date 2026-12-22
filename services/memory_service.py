@@ -4,8 +4,20 @@ import re
 import threading
 import unicodedata
 import uuid
+from functools import wraps
 from datetime import datetime, timezone
 from pathlib import Path
+
+
+_lock_archivo = threading.RLock()
+
+
+def sincronizado(metodo):
+    @wraps(metodo)
+    def ejecutar(*args, **kwargs):
+        with _lock_archivo:
+            return metodo(*args, **kwargs)
+    return ejecutar
 
 
 class MemoryService:
@@ -20,9 +32,10 @@ class MemoryService:
         self.max_contexto = int(
             os.getenv("JARVIS_MEMORY_MAX_CONTEXT", "12")
         )
-        self._lock = threading.RLock()
+        self._lock = _lock_archivo
         self._asegurar_archivo()
 
+    @sincronizado
     def _asegurar_archivo(self):
         self.ruta.parent.mkdir(parents=True, exist_ok=True)
 
@@ -31,12 +44,10 @@ class MemoryService:
 
     def _leer(self):
         with self._lock:
-            try:
-                contenido = self.ruta.read_text(encoding="utf-8")
-                datos = json.loads(contenido or "[]")
-                return datos if isinstance(datos, list) else []
-            except (OSError, json.JSONDecodeError):
-                return []
+            datos = json.loads(self.ruta.read_text(encoding="utf-8"))
+            if not isinstance(datos, list):
+                raise ValueError("Formato de memoria inválido")
+            return datos
 
     def _escribir(self, recuerdos):
         with self._lock:
@@ -69,6 +80,7 @@ class MemoryService:
     def _ahora():
         return datetime.now(timezone.utc).isoformat()
 
+    @sincronizado
     def guardar(
         self,
         contenido,
@@ -164,7 +176,11 @@ class MemoryService:
         if not consulta_normalizada:
             return []
 
-        palabras = set(consulta_normalizada.split())
+        palabras = set(consulta_normalizada.split()) - {
+            "a", "al", "de", "del", "el", "en", "es", "la", "las", "los", "mi",
+            "mis", "para", "por", "que", "un", "una", "y", "como", "me", "soy",
+            "tengo", "sobre", "recuerdas", "recuerda", "javier",
+        }
         resultados = []
 
         for recuerdo in self._leer():
@@ -179,7 +195,7 @@ class MemoryService:
             palabras_recuerdo = set(texto_normalizado.split())
 
             coincidencias = len(palabras & palabras_recuerdo)
-            frase_completa = consulta_normalizada in texto_normalizado
+            frase_completa = bool(palabras) and f" {consulta_normalizada} " in f" {texto_normalizado} "
 
             if coincidencias == 0 and not frase_completa:
                 continue
@@ -201,6 +217,7 @@ class MemoryService:
             for _, recuerdo in resultados[:limite]
         ]
 
+    @sincronizado
     def actualizar(self, recuerdo_id, **cambios):
         recuerdos = self._leer()
 
@@ -223,6 +240,7 @@ class MemoryService:
 
         return None
 
+    @sincronizado
     def eliminar(self, recuerdo_id):
         recuerdos = self._leer()
         restantes = [
@@ -237,6 +255,7 @@ class MemoryService:
         self._escribir(restantes)
         return True
 
+    @sincronizado
     def eliminar_por_consulta(self, consulta):
         coincidencias = self.buscar(
             consulta,
@@ -273,13 +292,19 @@ class MemoryService:
             )
         )
 
+        # Las preferencias explícitas pueden ser útiles aun sin coincidencia literal.
+        if consulta:
+            for item in self.listar(categoria="preferencias", limite=3):
+                if item not in recuerdos and len(recuerdos) < self.max_contexto:
+                    recuerdos.append(item)
+
         if not recuerdos:
             return "Sin recuerdos relevantes."
 
         return "\n".join(
             f"- {recuerdo.get('contenido', '')}"
             for recuerdo in recuerdos
-        )
+        )[:5000]
 
     def contexto_para_briefing(self):
         return self.contexto_para_ai()

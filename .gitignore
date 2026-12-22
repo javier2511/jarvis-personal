@@ -14,3 +14,11 @@ jarvis_voice.mp3
 
 .vscode/
 .DS_Store
+# Datos personales y cachés locales
+history.json
+memory.json
+jarvis_memory.json*
+whoop_token.json
+spotify_cache
+.env.*
+.venv/

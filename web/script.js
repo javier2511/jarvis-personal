@@ -1,1027 +1,343 @@
-const reactorButton = document.getElementById("reactorButton");
-const statusText = document.getElementById("status");
+'use strict';
+const $ = id => document.getElementById(id);
+const body = document.body;
+const audio = $('audio');
+const messages = $('messages');
+let name = '';
+let muted = localStorage.getItem('jarvis-silencio') === '1';
+let recorder, timer, cancelSpeech;
+let state = 'idle';
 
-const userText = document.getElementById("userText");
-const jarvisText = document.getElementById("jarvisText");
-
-const userState = document.getElementById("userState");
-const jarvisState = document.getElementById("jarvisState");
-
-const jarvisAudio =
-    document.getElementById("jarvisAudio");
-
-const textCommand =
-    document.getElementById("textCommand");
-
-const sendCommand =
-    document.getElementById("sendCommand");
-
-const silentMode =
-    document.getElementById("silentMode");
-
-
-let currentAudioUrl = null;
-let audioUnlocked = false;
-
-let mediaRecorder = null;
-let mediaStream = null;
-let audioChunks = [];
-
-let isRecording = false;
-let isProcessing = false;
-
-let responseAudio = null;
-
-/*
-    Acciones recibidas desde Jarvis.
-*/
-let pendingActions = [];
-
-/*
-    URL pendiente de abrir.
-
-    En iPhone/Safari necesitamos que la apertura ocurra
-    directamente desde un toque del usuario.
-*/
-let pendingNavigationUrl = null;
-
-
-/* =========================================================
-   ESTADOS DE INTERFAZ
-========================================================= */
-
-function setState(state) {
-
-    reactorButton.classList.remove(
-        "is-listening",
-        "is-thinking",
-        "is-speaking"
-    );
-
-    if (state === "listening") {
-
-        reactorButton.classList.add("is-listening");
-
-        statusText.textContent =
-            "Escuchando · Toca para terminar";
-
-        userState.textContent = "GRABANDO";
-        jarvisState.textContent = "ESPERANDO";
-
-        return;
-    }
-
-    if (state === "thinking") {
-
-        reactorButton.classList.add("is-thinking");
-
-        statusText.textContent =
-            "Analizando comando...";
-
-        userState.textContent = "RECIBIDO";
-        jarvisState.textContent = "PROCESANDO";
-
-        return;
-    }
-
-    if (state === "speaking") {
-
-        reactorButton.classList.add("is-speaking");
-
-        statusText.textContent =
-            "Jarvis está respondiendo";
-
-        userState.textContent = "COMPLETADO";
-        jarvisState.textContent = "HABLANDO";
-
-        return;
-    }
-
-    statusText.textContent =
-        "Toca el reactor para hablar";
-
-    userState.textContent = "ESPERANDO";
-    jarvisState.textContent = "LISTO";
+function setState(next) {
+  state = body.dataset.state = next;
+  const labels = {
+    idle: 'Toca para hablar', listening: 'Escuchando · Toca para terminar',
+    thinking: 'Pensando…', requesting: 'Activando micrófono…',
+    speaking: 'Toca para interrumpir', loading: 'Preparando voz…'
+  };
+  $('status').textContent = labels[next];
+  for (const id of ['reactor','voice','record']) {
+    $(id).disabled = !['idle','listening','speaking'].includes(next) || !name;
+    $(id).setAttribute('aria-label', labels[next]);
+  }
+  document.querySelectorAll('#shortcuts button, #command .send, #memory, #restart, #logout')
+    .forEach(button => button.disabled = next !== 'idle');
 }
 
-
-/* =========================================================
-   AUDIO
-========================================================= */
-
-function getSupportedMimeType() {
-
-    const types = [
-        "audio/mp4",
-        "audio/webm;codecs=opus",
-        "audio/webm",
-        "audio/ogg;codecs=opus"
-    ];
-
-    return (
-        types.find(
-            type => MediaRecorder.isTypeSupported(type)
-        ) || ""
-    );
+function clock() {
+  const now = new Date();
+  const hour = now.getHours();
+  const greeting = hour < 6 || hour >= 19 ? 'Buenas noches' : hour < 12 ? 'Buenos días' : 'Buenas tardes';
+  const date = now.toLocaleDateString('es-MX', {weekday:'long',day:'numeric',month:'long'});
+  const time = now.toLocaleTimeString('es-MX', {hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+  $('date').textContent = date + '  ·  ' + time;
+  const accent = document.createElement('em');
+  accent.textContent = name || 'Jarvis';
+  $('greeting').replaceChildren(name ? greeting + ', ' : 'Acceso a ', accent);
 }
 
-
-function getAudioExtension(mimeType) {
-
-    if (mimeType.includes("mp4")) {
-        return "m4a";
-    }
-
-    if (mimeType.includes("ogg")) {
-        return "ogg";
-    }
-
-    return "webm";
+function resetView() {
+  messages.replaceChildren();
+  body.classList.remove('chat');
+  $('text').value = '';
+  $('notice').textContent = '';
 }
 
-
-/* =========================================================
-   GRABACIÓN
-========================================================= */
-
-async function startRecording() {
-
-    if (isProcessing) {
-        return;
-    }
-
-    try {
-
-        if (responseAudio) {
-            responseAudio.pause();
-            responseAudio = null;
-        }
-
-        /*
-            Cada nuevo comando limpia cualquier
-            navegación anterior.
-        */
-        pendingActions = [];
-        pendingNavigationUrl = null;
-
-        mediaStream =
-            await navigator.mediaDevices.getUserMedia({
-                audio: true
-            });
-
-        const mimeType =
-            getSupportedMimeType();
-
-        mediaRecorder = mimeType
-            ? new MediaRecorder(
-                mediaStream,
-                { mimeType }
-            )
-            : new MediaRecorder(mediaStream);
-
-        audioChunks = [];
-
-        mediaRecorder.addEventListener(
-            "dataavailable",
-            event => {
-
-                if (event.data.size > 0) {
-                    audioChunks.push(event.data);
-                }
-            }
-        );
-
-        mediaRecorder.addEventListener(
-            "stop",
-            processRecording
-        );
-
-        mediaRecorder.start();
-
-        isRecording = true;
-
-        userText.textContent =
-            "Escuchando tu comando...";
-
-        jarvisText.textContent =
-            "Procesaré el audio cuando vuelvas a tocar el reactor.";
-
-        setState("listening");
-
-    } catch (error) {
-
-        console.error(error);
-
-        userText.textContent =
-            "No se pudo acceder al micrófono.";
-
-        jarvisText.textContent =
-            "Revisa el permiso del micrófono y vuelve a intentarlo.";
-
-        setState("idle");
-    }
+function lock() {
+  name = '';
+  $('drawer').close();
+  $('preference').checked = false;
+  $('facts').replaceChildren();
+  $('fact').value = '';
+  $('feedback').textContent = '';
+  resetView();
+  body.classList.add('locked');
+  setState('idle');
+  clock();
 }
 
-
-function stopRecording() {
-
-    if (!isRecording || !mediaRecorder) {
-        return;
-    }
-
-    isRecording = false;
-    isProcessing = true;
-
-    setState("thinking");
-
-    if (mediaRecorder.state !== "inactive") {
-        mediaRecorder.stop();
-    }
-
-    stopMediaStream();
+async function api(url, method='GET', data) {
+  const options = {method, cache:'no-store'};
+  if (data instanceof FormData) options.body = data;
+  else if (data) {
+    options.headers = {'Content-Type':'application/json'};
+    options.body = JSON.stringify(data);
+  }
+  let response;
+  try {
+    response = await fetch(url,options);
+  } catch {
+    throw new Error('No pude conectar con Jarvis. Revisa tu conexión.');
+  }
+  if (response.status === 401) {
+    lock();
+    throw new Error(url === '/acceso' ? 'Clave incorrecta.' : 'Inicia sesión para continuar.');
+  }
+  if (!response.ok) throw new Error('No se pudo completar la solicitud. Inténtalo de nuevo.');
+  return url === '/voz' ? response.blob() : response.json();
 }
 
-
-function stopMediaStream() {
-
-    if (!mediaStream) {
-        return;
-    }
-
-    mediaStream
-        .getTracks()
-        .forEach(
-            track => track.stop()
-        );
-
-    mediaStream = null;
+function message(text, user=false) {
+  body.classList.add('chat');
+  const article = document.createElement('article');
+  if (user) article.className = 'user';
+  else {
+    const author = document.createElement('b');
+    author.textContent = 'Jarvis';
+    article.append(author);
+  }
+  article.append(document.createTextNode(text));
+  messages.append(article);
+  messages.scrollTop = messages.scrollHeight;
+  return article;
 }
 
-
-/* =========================================================
-   DESBLOQUEAR AUDIO
-========================================================= */
-
-async function unlockAudio() {
-
-    if (audioUnlocked) {
-        return;
-    }
-
-    try {
-
-        jarvisAudio.muted = true;
-
-        jarvisAudio.src =
-            "data:audio/mp3;base64,//uQxAAAAAAAAAAAAAAAAAAAAAAASW5mbwAAAA8AAAAEAAACcQCA";
-
-        await jarvisAudio.play();
-
-        jarvisAudio.pause();
-        jarvisAudio.currentTime = 0;
-        jarvisAudio.muted = false;
-
-        audioUnlocked = true;
-
-    } catch (error) {
-
-        console.warn(
-            "El navegador no permitió desbloquear audio:",
-            error
-        );
-    }
+async function openSession() {
+  const profile = await api('/sesion');
+  name = profile.nombre;
+  resetView();
+  body.classList.remove('locked');
+  clock();
+  for (const turn of profile.turnos) {
+    message(turn.usuario,true);
+    message(turn.jarvis);
+  }
+  setState('idle');
 }
 
+$('login').onsubmit = async event => {
+  event.preventDefault();
+  $('notice').textContent = '';
+  try {
+    await api('/acceso','POST',{clave:$('key').value.trim()});
+    await openSession();
+  } catch (e) {
+    $('notice').textContent = e.message;
+  } finally {
+    $('key').value = '';
+  }
+};
 
-/* =========================================================
-   PREPARAR ACCIONES
-========================================================= */
+$('logout').onclick = async () => {
+  try {
+    await api('/salir','POST');
+    lock();
+  } catch(e) { $('notice').textContent = e.message; }
+};
 
-function prepareActions(actions) {
+$('restart').onclick = async () => {
+  setState('thinking');
+  try {
+    await api('/conversacion','DELETE');
+    resetView();
+    $('text').focus();
+  } catch(e) { $('notice').textContent = e.message; }
+  finally { setState('idle'); }
+};
 
-    pendingActions =
-        Array.isArray(actions)
-            ? actions
-            : [];
+function volumeIcon() {
+  const label = muted ? 'Activar voz' : 'Silenciar voz';
+  $('volume').title = label;
+  $('volume').setAttribute('aria-label',label);
+  $('volume').querySelector('use').setAttribute('href',muted ? '#muted' : '#speaker');
+}
+$('volume').onclick = () => {
+  muted = !muted;
+  localStorage.setItem('jarvis-silencio',muted?'1':'0');
+  volumeIcon();
+  if (muted) cancelSpeech?.();
+};
 
-    const accionURL =
-        pendingActions.find(
-            accion =>
-                accion &&
-                accion.tipo === "abrir_url" &&
-                accion.url
-        );
-
-    pendingNavigationUrl =
-        accionURL
-            ? accionURL.url
-            : null;
-
-    console.log(
-        "Acciones recibidas:",
-        pendingActions
-    );
-
-    console.log(
-        "URL pendiente:",
-        pendingNavigationUrl
-    );
+async function speak(text) {
+  setState('loading');
+  const blob = await api('/voz','POST',{texto:text});
+  if (muted) return false;
+  const url = URL.createObjectURL(blob);
+  try {
+    setState('speaking');
+    return await new Promise((resolve,reject) => {
+      cancelSpeech = () => resolve(false);
+      audio.onended = () => resolve(true);
+      audio.onerror = reject;
+      audio.src = url;
+      audio.play().catch(reject);
+    });
+  } finally {
+    cancelSpeech = audio.onended = audio.onerror = null;
+    audio.pause();
+    audio.removeAttribute('src');
+    URL.revokeObjectURL(url);
+  }
 }
 
-
-/* =========================================================
-   PROCESAR COMANDO DE VOZ
-========================================================= */
-
-async function processRecording() {
-
-    try {
-
-        const mimeType =
-            mediaRecorder.mimeType ||
-            audioChunks[0]?.type ||
-            "audio/webm";
-
-        const extension =
-            getAudioExtension(mimeType);
-
-        const audioBlob =
-            new Blob(
-                audioChunks,
-                {
-                    type: mimeType
-                }
-            );
-
-        if (audioBlob.size === 0) {
-
-            throw new Error(
-                "El audio está vacío."
-            );
-        }
-
-        const formData =
-            new FormData();
-
-        formData.append(
-            "audio",
-            audioBlob,
-            `comando.${extension}`
-        );
-
-        const response =
-            await fetch(
-                "/audio",
-                {
-                    method: "POST",
-                    body: formData
-                }
-            );
-
-        if (!response.ok) {
-
-            throw new Error(
-                `Error del servidor: ${response.status}`
-            );
-        }
-
-        const data =
-            await response.json();
-
-
-        /*
-            Preparamos Maps y demás acciones ANTES
-            de reproducir la voz.
-        */
-        prepareActions(data.acciones);
-
-
-        userText.textContent =
-            data.usuario ||
-            "No pude transcribir el audio.";
-
-        jarvisText.textContent =
-            data.resultado ||
-            "No pude generar una respuesta.";
-
-
-        /*
-            Si activaste modo silencioso también aplica
-            aunque hayas usado el micrófono.
-        */
-        if (
-            silentMode &&
-            silentMode.checked
-        ) {
-
-            showSilentResult();
-            return;
-        }
-
-
+async function run(text, recording) {
+  $('notice').textContent = '';
+  setState('thinking');
+  if (text) message(text,true);
+  try {
+    const data = recording ? await api('/audio','POST',recording) : await api('/comando','POST',{texto:text});
+    if (!text) message(data.usuario,true);
+    const reply = message(data.resultado);
+    for (const action of data.acciones || []) {
+      if (action.tipo !== 'abrir_url') continue;
+      const url = new URL(action.url);
+      if (url.origin === 'https://www.google.com' && url.pathname.startsWith('/maps/')) {
+        const link = document.createElement('a');
+        link.href = url.href;
+        link.textContent = 'Abrir en Google Maps ↗';
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        reply.append(document.createElement('br'),link);
+      }
+    }
+    if (data.accion_id) {
+      const button = document.createElement('button');
+      button.textContent = 'Reanudar Spotify';
+      button.className = 'play';
+      button.onclick = async () => {
+        if (button.disabled) return;
+        button.disabled = true;
         try {
-
-            await playJarvisVoice(
-                data.resultado
-            );
-
-        } catch (voiceError) {
-
-            console.error(
-                "El comando funcionó, pero falló la voz:",
-                voiceError
-            );
-
-            showResultWithoutVoice();
-        }
-
-    } catch (error) {
-
-        console.error(error);
-
-        jarvisText.textContent =
-            "Ocurrió un problema procesando el audio.";
-
-        pendingActions = [];
-        pendingNavigationUrl = null;
-
-        setState("idle");
-
-    } finally {
-
-        isProcessing = false;
-        audioChunks = [];
+          const result = await api('/accion-despues','POST',{accion_id:data.accion_id});
+          button.textContent = result.ok ? result.resultado[0] : 'No pude iniciar Spotify.';
+        } catch { button.textContent = 'Acción no disponible. Pide música de nuevo.'; }
+      };
+      button.hidden = !muted;
+      reply.append(button);
+      // El modo silencioso y las interrupciones no deben iniciar música.
+      try {
+        if (!muted && await speak(data.resultado)) await button.onclick();
+      } finally {
+        button.hidden = false;
+      }
+    } else if (!muted) {
+      await speak(data.resultado);
     }
+  } catch(e) {
+    if (name) {
+      if (['loading','speaking'].includes(state)) {
+        $('notice').textContent = 'No pude reproducir la voz. La respuesta está en pantalla.';
+      } else message(e.message);
+    }
+  } finally {
+    messages.scrollTop = messages.scrollHeight;
+    setState('idle');
+  }
 }
 
-
-/* =========================================================
-   COMANDOS ESCRITOS
-========================================================= */
-
-async function processTextCommand() {
-
-    if (!textCommand) {
-        return;
-    }
-
-    const comando =
-        textCommand.value.trim();
-
-    if (!comando || isProcessing) {
-        return;
-    }
-
-
-    /*
-        Evitamos que quede una ruta anterior pendiente.
-    */
-    pendingActions = [];
-    pendingNavigationUrl = null;
-
-    isProcessing = true;
-
-
-    userText.textContent =
-        comando;
-
-    jarvisText.textContent =
-        "Procesando comando...";
-
-    userState.textContent =
-        "ENVIADO";
-
-    jarvisState.textContent =
-        "PROCESANDO";
-
-    statusText.textContent =
-        "Analizando comando...";
-
-    reactorButton.classList.remove(
-        "is-listening",
-        "is-speaking"
-    );
-
-    reactorButton.classList.add(
-        "is-thinking"
-    );
-
-
-    /*
-        Limpiamos la caja después de mandar.
-    */
-    textCommand.value = "";
-
-
-    try {
-
-        const response =
-            await fetch(
-                "/comando",
-                {
-                    method: "POST",
-
-                    headers: {
-                        "Content-Type":
-                            "application/json"
-                    },
-
-                    body: JSON.stringify({
-                        texto: comando
-                    })
-                }
-            );
-
-
-        if (!response.ok) {
-
-            throw new Error(
-                `Error del servidor: ${response.status}`
-            );
-        }
-
-
-        const data =
-            await response.json();
-
-
-        /*
-            Misma lógica que los comandos de voz.
-        */
-        prepareActions(
-            data.acciones
-        );
-
-
-        userText.textContent =
-            data.usuario ||
-            comando;
-
-
-        jarvisText.textContent =
-            data.resultado ||
-            "No pude generar una respuesta.";
-
-
-        userState.textContent =
-            "COMPLETADO";
-
-
-        /*
-            MODO OFICINA
-
-            Jarvis responde únicamente en pantalla.
-        */
-        if (
-            silentMode &&
-            silentMode.checked
-        ) {
-
-            showSilentResult();
-            return;
-        }
-
-
-        /*
-            Si silencioso está apagado,
-            Jarvis también responde hablando.
-        */
-        try {
-
-            await unlockAudio();
-
-            await playJarvisVoice(
-                data.resultado
-            );
-
-        } catch (voiceError) {
-
-            console.error(
-                "El comando escrito funcionó, pero falló la voz:",
-                voiceError
-            );
-
-            showResultWithoutVoice();
-        }
-
-
-    } catch (error) {
-
-        console.error(error);
-
-        jarvisText.textContent =
-            "Ocurrió un problema procesando el comando escrito.";
-
-        pendingActions = [];
-        pendingNavigationUrl = null;
-
-        setState("idle");
-
-    } finally {
-
-        isProcessing = false;
-    }
-}
-
-
-/* =========================================================
-   RESULTADO SILENCIOSO
-========================================================= */
-
-function showSilentResult() {
-
-    reactorButton.classList.remove(
-        "is-listening",
-        "is-thinking",
-        "is-speaking"
-    );
-
-    userState.textContent =
-        "COMPLETADO";
-
-
-    if (pendingNavigationUrl) {
-
-        statusText.textContent =
-            "Ruta lista · Toca el reactor para abrir Maps";
-
-        jarvisState.textContent =
-            "RUTA LISTA";
-
-        return;
-    }
-
-
-    statusText.textContent =
-        "Respuesta lista · Modo silencioso";
-
-    jarvisState.textContent =
-        "LISTO";
-}
-
-
-/* =========================================================
-   RESULTADO SIN AUDIO
-========================================================= */
-
-function showResultWithoutVoice() {
-
-    reactorButton.classList.remove(
-        "is-listening",
-        "is-thinking",
-        "is-speaking"
-    );
-
-
-    if (pendingNavigationUrl) {
-
-        statusText.textContent =
-            "Ruta lista · Toca el reactor para abrir Maps";
-
-        jarvisState.textContent =
-            "RUTA LISTA";
-
-        return;
-    }
-
-
-    statusText.textContent =
-        "Respuesta lista";
-
-    jarvisState.textContent =
-        "RESPUESTA SIN AUDIO";
-}
-
-
-/* =========================================================
-   VOZ DE JARVIS
-========================================================= */
-
-async function playJarvisVoice(text) {
-
-    if (!text) {
-
-        if (pendingNavigationUrl) {
-
-            statusText.textContent =
-                "Ruta lista · Toca el reactor para abrir Maps";
-
-            userState.textContent =
-                "COMPLETADO";
-
-            jarvisState.textContent =
-                "RUTA LISTA";
-
-            return;
-        }
-
-        setState("idle");
-        return;
-    }
-
-
-    setState("speaking");
-
-
-    const response =
-        await fetch(
-            "/voz",
-            {
-                method: "POST",
-
-                headers: {
-                    "Content-Type":
-                        "application/json"
-                },
-
-                body: JSON.stringify({
-                    texto: text
-                })
-            }
-        );
-
-
-    if (!response.ok) {
-
-        throw new Error(
-            `Error generando voz: ${response.status}`
-        );
-    }
-
-
-    const audioBlob =
-        await response.blob();
-
-
-    if (!audioBlob.size) {
-
-        throw new Error(
-            "El servidor devolvió audio vacío."
-        );
-    }
-
-
-    if (currentAudioUrl) {
-
-        URL.revokeObjectURL(
-            currentAudioUrl
-        );
-    }
-
-
-    currentAudioUrl =
-        URL.createObjectURL(
-            audioBlob
-        );
-
-
-    jarvisAudio.pause();
-
-    jarvisAudio.src =
-        currentAudioUrl;
-
-    jarvisAudio.load();
-
-    jarvisAudio.volume = 1;
-    jarvisAudio.muted = false;
-
-
-    /*
-        Cuando Jarvis termina de hablar.
-    */
-    jarvisAudio.onended = () => {
-
-        if (currentAudioUrl) {
-
-            URL.revokeObjectURL(
-                currentAudioUrl
-            );
-
-            currentAudioUrl = null;
-        }
-
-
-        /*
-            Conservamos exactamente la lógica que
-            hizo funcionar Maps en iPhone.
-        */
-        if (pendingNavigationUrl) {
-
-            reactorButton.classList.remove(
-                "is-listening",
-                "is-thinking",
-                "is-speaking"
-            );
-
-            statusText.textContent =
-                "Ruta lista · Toca el reactor para abrir Maps";
-
-            userState.textContent =
-                "COMPLETADO";
-
-            jarvisState.textContent =
-                "RUTA LISTA";
-
-            return;
-        }
-
-
-        setState("idle");
+$('command').onsubmit = event => {
+  event.preventDefault();
+  const text = $('text').value.trim();
+  if (!text || state !== 'idle') return;
+  $('text').value = '';
+  run(text);
+};
+for (const button of $('shortcuts').children) button.onclick = () => run(button.dataset.text);
+
+async function microphone() {
+  if (state === 'speaking') return cancelSpeech?.();
+  if (state === 'listening') {
+    setState('thinking');
+    recorder.stop();
+    return;
+  }
+  if (state !== 'idle' || !name) return;
+  $('notice').textContent = '';
+  setState('requesting');
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({audio:true});
+    const type = ['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg']
+      .find(t => MediaRecorder.isTypeSupported(t));
+    recorder = new MediaRecorder(stream,type ? {mimeType:type} : undefined);
+    const chunks = [];
+    recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    recorder.onstop = () => {
+      clearTimeout(timer);
+      stream.getTracks().forEach(track => track.stop());
+      if (!chunks.length) {
+        $('notice').textContent = 'No escuché audio. Vuelve a intentarlo.';
+        return setState('idle');
+      }
+      const form = new FormData();
+      const mime = recorder.mimeType || chunks[0].type;
+      const ext = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm';
+      form.append('audio',new Blob(chunks,{type:mime}),'voz.'+ext);
+      run('',form);
     };
+    recorder.start();
+    setState('listening');
+    timer = setTimeout(() => { if (state === 'listening') microphone(); },60000);
+  } catch {
+    stream?.getTracks().forEach(track => track.stop());
+    $('notice').textContent = 'No pude usar el micrófono. Revisa el permiso o escribe tu mensaje.';
+    setState('idle');
+  }
+}
+for (const id of ['reactor','voice','record']) $(id).onclick = microphone;
 
-
-    jarvisAudio.onerror = () => {
-
-        console.error(
-            "No se pudo reproducir el audio.",
-            jarvisAudio.error
-        );
-
-
-        if (pendingNavigationUrl) {
-
-            statusText.textContent =
-                "Ruta lista · Toca el reactor para abrir Maps";
-
-            userState.textContent =
-                "COMPLETADO";
-
-            jarvisState.textContent =
-                "RUTA LISTA";
-
-            return;
-        }
-
-
-        setState("idle");
+async function listMemory() {
+  const facts = await api('/memoria');
+  $('facts').replaceChildren();
+  if (!facts.length) $('facts').textContent = 'Aún no hay recuerdos guardados.';
+  for (const item of facts) {
+    const row = document.createElement('div');
+    row.className = 'fact';
+    const content = document.createElement('span');
+    if (item.categoria === 'preferencias') {
+      const tag = document.createElement('small');
+      tag.textContent = 'Preferencia';
+      content.append(tag);
+    }
+    content.append(document.createTextNode(item.contenido));
+    const button = document.createElement('button');
+    button.className = 'icon';
+    button.setAttribute('aria-label','Borrar recuerdo');
+    button.innerHTML = '<svg><use href="#trash"/></svg>';
+    button.onclick = async () => {
+      if (!confirm('¿Borrar este recuerdo? También se limpiará el contexto reciente.\n\n'+item.contenido)) return;
+      try {
+        await api('/memoria/'+encodeURIComponent(item.id),'DELETE');
+        resetView();
+        $('feedback').textContent = 'Recuerdo eliminado.';
+        await listMemory();
+      } catch(e) { $('feedback').textContent = e.message; }
     };
-
-
-    try {
-
-        await jarvisAudio.play();
-
-    } catch (error) {
-
-        console.error(
-            "Error de reproducción:",
-            error.name,
-            error.message
-        );
-
-
-        if (pendingNavigationUrl) {
-
-            statusText.textContent =
-                "Ruta lista · Toca el reactor para abrir Maps";
-
-            userState.textContent =
-                "COMPLETADO";
-
-            jarvisState.textContent =
-                "RUTA LISTA";
-
-            return;
-        }
-
-
-        jarvisText.textContent +=
-            "\n\nToca nuevamente el reactor para habilitar la voz.";
-
-        jarvisState.textContent =
-            "AUDIO BLOQUEADO";
-
-        setState("idle");
-
-        throw error;
-    }
+    row.append(content,button);
+    $('facts').append(row);
+  }
 }
+$('memory').onclick = async () => {
+  $('feedback').textContent = '';
+  $('facts').textContent = 'Cargando…';
+  $('drawer').showModal();
+  try { await listMemory(); }
+  catch(e) { $('facts').textContent = e.message; }
+};
+$('dismiss').onclick = () => $('drawer').close();
+$('remember').onsubmit = async event => {
+  event.preventDefault();
+  const contenido = $('fact').value.trim();
+  if (!contenido) return;
+  try {
+    const item = await api('/memoria','POST',{contenido,preferencia:$('preference').checked});
+    $('feedback').textContent = item.duplicado ? 'Ya lo recordaba.' : 'Recuerdo guardado.';
+    $('fact').value = '';
+    $('preference').checked = false;
+    await listMemory();
+  } catch(e) { $('feedback').textContent = e.message; }
+};
 
-
-/* =========================================================
-   BOTÓN ENVIAR
-========================================================= */
-
-if (sendCommand) {
-
-    sendCommand.addEventListener(
-        "click",
-        () => {
-            processTextCommand();
-        }
-    );
+function connection() {
+  body.classList.toggle('offline',!navigator.onLine);
+  $('connection').textContent = navigator.onLine ? 'En línea' : 'Sin conexión';
 }
-
-
-/* =========================================================
-   ENTER PARA ENVIAR
-========================================================= */
-
-if (textCommand) {
-
-    textCommand.addEventListener(
-        "keydown",
-        event => {
-
-            if (event.key === "Enter") {
-
-                event.preventDefault();
-
-                processTextCommand();
-            }
-        }
-    );
-}
-
-
-/* =========================================================
-   MODO SILENCIOSO
-========================================================= */
-
-if (silentMode) {
-
-    silentMode.addEventListener(
-        "change",
-        () => {
-
-            if (silentMode.checked) {
-
-                statusText.textContent =
-                    "Modo silencioso activo · Puedes escribir a Jarvis";
-
-                return;
-            }
-
-
-            statusText.textContent =
-                "Modo voz activo · Toca el reactor para hablar";
-        }
-    );
-}
-
-
-/* =========================================================
-   BOTÓN / REACTOR
-========================================================= */
-
-reactorButton.addEventListener(
-    "click",
-    async () => {
-
-        /*
-            PRIORIDAD #1
-
-            Si existe una ruta pendiente,
-            el reactor abre Maps.
-
-            Esto conserva el arreglo necesario
-            para Safari/iPhone.
-        */
-        if (pendingNavigationUrl) {
-
-            const url =
-                pendingNavigationUrl;
-
-
-            pendingNavigationUrl = null;
-            pendingActions = [];
-
-
-            /*
-                Navegación directamente desde el click
-                del usuario.
-            */
-            window.location.href = url;
-
-            return;
-        }
-
-
-        /*
-            Funcionamiento normal de voz.
-        */
-        await unlockAudio();
-
-
-        if (isProcessing) {
-            return;
-        }
-
-
-        if (isRecording) {
-
-            stopRecording();
-
-        } else {
-
-            startRecording();
-        }
-    }
-);
-
-
-/* =========================================================
-   ESTADO INICIAL
-========================================================= */
-
-setState("idle");
+window.addEventListener('offline',connection);
+window.addEventListener('online',connection);
+connection();
+volumeIcon();
+clock();
+setInterval(clock,15000);
+openSession().catch(e => {
+  if (!e.message.startsWith('Inicia sesión')) $('notice').textContent = e.message;
+});

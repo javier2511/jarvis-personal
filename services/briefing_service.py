@@ -146,6 +146,7 @@ class BriefingService:
             model=self.model,
             instructions=instrucciones,
             input=contexto,
+            store=False,
             max_output_tokens=self.max_output_tokens,
         )
 

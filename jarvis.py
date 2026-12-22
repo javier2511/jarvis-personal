@@ -47,9 +47,9 @@ class Jarvis:
             return resultado
 
         except Exception as error:
-            print(f"Error procesando comando: {error}")
+            print(f"Error procesando comando: {type(error).__name__}")
             self.cambiar_estado("error")
-            return f"Ocurrió un error: {error}"
+            return "No pude procesar ese mensaje. Revisa la conexión de los servicios e inténtalo de nuevo."
 
     @staticmethod
     def _normalizar_resultado(resultado: Any) -> Tuple[str, List[Dict[str, Any]]]:

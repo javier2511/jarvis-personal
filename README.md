@@ -1,0 +1,33 @@
+# Jarvis personal · versión 3
+
+Rama local de desarrollo para Javier, basada en `583a911`. La página está en `/web/`. La ruta `/` responde con el estado de la API.
+
+## Antes de publicar
+
+- Mantén el repositorio privado y revisa el historial antiguo de Git. El ZIP de la aplicación web excluye los archivos personales. Las reglas de `.gitignore` solo protegen archivos nuevos. Cambiar la visibilidad o borrar archivos de la versión actual no elimina copias existentes.
+- Conserva las variables de tu instalación y haz una copia del volumen de datos antes de actualizar. Prueba en un servicio independiente con sus propias claves y datos de prueba. Usa HTTPS y un solo proceso de Uvicorn con una réplica.
+- Configura **JARVIS_ACCESS_KEY** en las variables del servicio. Genera un valor aleatorio con `python -c "import secrets; print(secrets.token_urlsafe(32))"` y guárdalo en tu gestor de contraseñas. Usa otro valor independiente para **SESSION_SECRET**. No subas los valores al repositorio. Sin la nueva clave la aplicación no arranca.
+- La clave da acceso completo. En Atajos de iPhone, incluye el encabezado `Authorization: Bearer TU_CLAVE` en cada petición a tu dominio de Jarvis, incluidas las de CarPlay. No compartas el atajo ni envíes la clave a terceros. Rota la clave y reinicia el servicio si se divulga.
+- Para la instalación actual también se necesitan `OPENAI_API_KEY`, `GOOGLE_ROUTES_API_KEY`, `GNEWS_API_KEY`, `WHOOP_CLIENT_ID`, `WHOOP_CLIENT_SECRET`, `WHOOP_REDIRECT_URI`, `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` y `SPOTIFY_REDIRECT_URI`. Configura `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` y `GOOGLE_REDIRECT_URI` para Calendar y Gmail. Comprueba que `JARVIS_MODEL` y `BRIEFING_MODEL` sean modelos disponibles en tu cuenta.
+- Monta un volumen privado persistente en `/app/data`. Revisa `JARVIS_MEMORY_PATH` (por defecto `/app/data/jarvis_memory.json`), `WHOOP_TOKEN_PATH`, `SPOTIFY_CACHE_PATH` y `GOOGLE_TOKEN_PATH`. Para Google, el valor predeterminado es `token.json` en el directorio de trabajo. Conserva los archivos anteriores al modificar las rutas.
+- Instala con `python -m pip install -r requirements.txt`. El Procfile ejecuta `uvicorn api:app --host 0.0.0.0 --port $PORT`. Para pruebas locales usa HTTPS o localhost por las cookies seguras y los permisos de micrófono. Carga las variables en el entorno o en un archivo local `.env`.
+- Entra en `/web/` con la clave. Si hace falta, autoriza las cuentas en `/spotify/login`, `/google/login` y `/whoop/login` desde el mismo navegador. Registra en cada proveedor su ruta correspondiente `/spotify/callback`, `/google/callback` o `/whoop/callback`.
+
+## Conversación y datos
+
+El asistente conserva hasta ocho intercambios recientes por sesión en la memoria del proceso. El texto se acorta a 800 caracteres por mensaje y 1600 por respuesta. Tras 30 minutos sin actividad la sesión vence en el servidor. Un reinicio también requiere entrar de nuevo. Usa el candado para salir cuando dejes el dispositivo. Las pestañas del mismo navegador comparten sesión. Los Atajos con la misma clave comparten su propio contexto.
+
+**Nueva conversación** limpia el contexto de la sesión. **Memoria** permite añadir y eliminar recuerdos persistentes. Al borrar un recuerdo se limpia el contexto de todas las sesiones. Recarga las otras pestañas para actualizar lo que muestran. El asistente selecciona recuerdos por palabras relevantes y puede incluir hasta tres preferencias aunque la frase sea diferente. No guardes contraseñas aquí. Los datos de memoria se almacenan en JSON sin cifrado propio.
+
+Los mensajes, el contexto y los recuerdos seleccionados pueden enviarse a OpenAI. Los resúmenes pueden incluir datos de tus servicios conectados. El audio también se procesa con OpenAI. El modo silencioso desactiva la voz de respuesta y deja Spotify pendiente de un toque explícito al terminar una rutina. Para abrir Maps toca el enlace de la respuesta. En Atajos envía el `accion_id` recibido a `POST /accion-despues` como JSON tras leer el resumen, solo cuando exista. El identificador dura cinco minutos y se usa una vez.
+
+## Comprobaciones
+
+Ejecuta desde la raíz en un entorno de pruebas sin claves reales.
+
+```sh
+python -m pip install -r requirements.txt httpx
+python -m unittest discover -s tests -v
+```
+
+Las pruebas sustituyen los proveedores externos. Antes de pasar a producción, comprueba en tu iPhone los permisos de audio, la reproducción en Safari, las cuentas OAuth y el Atajo de CarPlay. La demo HTML independiente usa ejemplos y solo conserva recuerdos mientras la página está abierta.

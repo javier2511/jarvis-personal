@@ -1,0 +1,133 @@
+"""Pruebas locales. Ejecutar desde la raíz con python -m unittest discover -s tests."""
+import json
+import os
+import secrets
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+
+class PersonalTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.dir.cleanup)
+        cls.path = Path(cls.dir.name) / "memoria.json"
+        cls.key = secrets.token_urlsafe(32)
+        variables = {
+            k: "simulado" for k in (
+                "SESSION_SECRET OPENAI_API_KEY GNEWS_API_KEY GOOGLE_ROUTES_API_KEY "
+                "WHOOP_CLIENT_ID WHOOP_CLIENT_SECRET SPOTIFY_CLIENT_ID SPOTIFY_CLIENT_SECRET"
+            ).split()
+        }
+        variables.update(
+            JARVIS_MEMORY_PATH=str(cls.path), JARVIS_ACCESS_KEY=cls.key,
+            WHOOP_REDIRECT_URI="https://example.org/callback",
+            SPOTIFY_REDIRECT_URI="https://example.org/callback",
+        )
+        for mock in (patch.dict(os.environ, variables), patch("socket.socket.connect", side_effect=AssertionError("Sin red"))):
+            mock.start()
+            cls.addClassCleanup(mock.stop)
+        import api, brain, router
+        cls.api, cls.brain, cls.router = api, brain, router
+
+    def setUp(self):
+        self.path.write_text("[]")
+        self.client = self.nueva()
+
+    def nueva(self):
+        client = TestClient(self.api.app, base_url="https://testserver")
+        self.addCleanup(client.close)
+        self.assertEqual(client.post("/acceso", json={"clave":self.key}).status_code, 200)
+        return client
+
+    def test_acceso_y_salida(self):
+        with TestClient(self.api.app, base_url="https://testserver") as anon:
+            for url in ["/memoria", "/sesion", "/car/start", "/whoop/today"]:
+                self.assertEqual(anon.get(url).status_code, 401)
+            self.assertEqual(anon.post("/comando", json={"texto":"hola"}).status_code, 401)
+            self.assertEqual(anon.get("/web/").status_code, 200)
+            self.assertEqual(anon.post("/acceso", json={"clave":"incorrecta"}).status_code, 401)
+            cookie = self.client.cookies.get("session")
+            self.client.post("/salir")
+            self.assertEqual(self.client.get("/sesion").status_code, 401)
+            anon.cookies.set("session", cookie)
+            self.assertEqual(anon.get("/sesion").status_code, 401)
+
+    def test_conversacion_y_aislamiento(self):
+        salida = SimpleNamespace(output_text=json.dumps({
+            "modulo":"none","accion":"none","parametros":{"respuesta":"¿Para cuándo?"}
+        }))
+        with patch.object(self.brain.client.responses,"create",return_value=salida) as crear:
+            r = self.client.post("/comando",json={"texto":"Organiza mi viaje"})
+            self.assertEqual(r.json()["resultado"],"¿Para cuándo?")
+            self.client.post("/comando",json={"texto":"Para el martes"})
+            self.assertIn("Organiza mi viaje", crear.call_args.kwargs["input"])
+            self.assertIn("¿Para cuándo?", crear.call_args.kwargs["input"])
+            self.assertFalse(crear.call_args.kwargs["store"])
+            self.assertEqual(self.nueva().get("/sesion").json()["turnos"],[])
+            for i in range(8):
+                self.client.post("/comando",json={"texto":str(i)})
+            self.assertEqual(len(self.client.get("/sesion").json()["turnos"]),8)
+            self.client.delete("/conversacion")
+            self.assertEqual(self.client.get("/sesion").json()["turnos"],[])
+
+    def test_memoria_persistente_y_borrado_preciso(self):
+        r = self.client.post("/memoria",json={"contenido":"Mi perro se llama Tito"}).json()
+        self.assertTrue(self.client.post("/memoria",json={"contenido":"mi perro se llama tito."}).json()["duplicado"])
+        self.client.post("/memoria",json={"contenido":"Mi gato se llama Jazz"})
+        self.assertEqual(len(self.nueva().get("/memoria").json()),2)
+        self.assertEqual(len(self.router.memory.buscar("mi perro")),1)
+        self.router.ejecutar_memory("eliminar",{"consulta":"se llama"})
+        self.assertEqual(len(self.client.get("/memoria").json()),2)
+        self.assertEqual(self.client.delete("/memoria/"+r["id"]).status_code,200)
+        self.assertEqual(self.client.delete("/memoria/"+r["id"]).status_code,404)
+        datos = self.client.get("/memoria").json()
+        self.assertEqual([i["contenido"] for i in datos],["Mi gato se llama Jazz"])
+
+    def test_preferencias(self):
+        self.client.post("/memoria",json={"contenido":"Respuestas breves","preferencia":True})
+        self.client.post("/memoria",json={"contenido":"Trabajo en una librería"})
+        contexto = self.router.memory.contexto_para_ai("¿Qué hora es?")
+        self.assertIn("Respuestas breves",contexto)
+        self.assertNotIn("librería",contexto)
+
+    def test_no_sobrescribir_memoria_corrupta(self):
+        self.path.write_text("{")
+        with self.assertRaises(json.JSONDecodeError):
+            self.router.memory.guardar("Otra nota")
+        self.assertEqual(self.path.read_text(),"{")
+
+    def test_spotify_una_vez_por_sesion(self):
+        with patch.object(self.api.routine_service.car_mode,"_whoop_resumen",return_value=None), \
+             patch.object(self.router.spotify_api,"reproducir",return_value="Listo") as spotify:
+            r = self.client.post("/car/start").json()
+            payload = {"accion_id":r["accion_id"]}
+            url = "/accion-despues"
+            self.assertEqual(self.nueva().post(url,json=payload).status_code,409)
+            self.assertEqual(self.client.post(url,json={"acciones":r["acciones"]}).status_code,409)
+            self.assertTrue(self.client.post(url,json=payload).json()["ok"])
+            self.assertEqual(self.client.post(url,json=payload).status_code,409)
+            spotify.assert_called_once_with(dispositivo="iPhone")
+
+    def test_atajo_y_caducidad(self):
+        with TestClient(self.api.app, base_url="https://testserver") as atajo:
+            atajo.headers["Authorization"] = "Bearer " + self.key
+            self.assertEqual(atajo.get("/sesion").status_code,200)
+        import session
+        with patch("session.time.monotonic",return_value=session.time.monotonic()+1801):
+            self.assertEqual(self.client.get("/sesion").status_code,401)
+
+    def test_limpieza_de_audio(self):
+        rutas = []
+        def generar(texto, archivo):
+            rutas.append(Path(archivo))
+            rutas[0].write_bytes(b"audio simulado")
+        with patch.object(self.api.tts, "generar_audio", side_effect=generar):
+            r = self.client.post("/voz",json={"texto":"Hola"})
+            self.assertEqual(r.content,b"audio simulado")
+            self.assertFalse(rutas[0].exists())

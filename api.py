@@ -1,18 +1,22 @@
 from __future__ import annotations
 
 import os
-import threading
+import secrets
+from html import escape
 import uuid
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from starlette.background import BackgroundTask
 from fastapi.staticfiles import StaticFiles
 from openai import OpenAI
 from pydantic import BaseModel, Field
 from starlette.middleware.sessions import SessionMiddleware
 
+import personal
+import session
 from jarvis import Jarvis
 from services.calendar_service import CalendarService
 from services.spotify_service import SpotifyService
@@ -25,7 +29,9 @@ from services.routine_service import RoutineService
 # APLICACIÓN Y SERVICIOS
 # -----------------------------------------------------------------------------
 
-app = FastAPI(title="Jarvis API", version="2.0")
+app = FastAPI(title="Jarvis API", version="3.0")
+app.middleware("http")(personal.acceso_privado)
+app.include_router(personal.router)
 
 session_secret = os.getenv("SESSION_SECRET")
 
@@ -54,42 +60,7 @@ whoop_service = WhoopService()
 routine_service = RoutineService()
 
 # -----------------------------------------------------------------------------
-# ACCIONES POSTERIORES PENDIENTES
-# -----------------------------------------------------------------------------
-#
-# La web actual muestra y envía nuevamente solo el texto de la respuesta al
-# endpoint /accion-despues. Como las rutinas ahora devuelven un objeto con
-# "texto" y "acciones", conservamos temporalmente las acciones asociadas al
-# texto. Esto mantiene compatibilidad sin obligar a cambiar el frontend ahora.
-#
-
-_pending_actions: Dict[str, List[Dict[str, Any]]] = {}
-_pending_actions_lock = threading.Lock()
-_MAX_PENDING_RESPONSES = 50
-
-
-def _registrar_acciones_pendientes(
-    texto: str,
-    acciones: List[Dict[str, Any]],
-) -> None:
-    if not texto or not acciones:
-        return
-
-    with _pending_actions_lock:
-        _pending_actions[texto] = acciones
-
-        while len(_pending_actions) > _MAX_PENDING_RESPONSES:
-            primera_clave = next(iter(_pending_actions))
-            _pending_actions.pop(primera_clave, None)
-
-
-def _extraer_acciones_pendientes(texto: str) -> List[Dict[str, Any]]:
-    if not texto:
-        return []
-
-    with _pending_actions_lock:
-        return _pending_actions.pop(texto, [])
-
+# RESPUESTAS Y CONTEXTO
 
 def _preparar_respuesta(
     texto_usuario: str,
@@ -104,12 +75,15 @@ def _preparar_respuesta(
             "La acción terminó, pero no recibí una respuesta para mostrar."
         )
 
-    _registrar_acciones_pendientes(texto_respuesta, acciones)
+    session.recordar_turno(texto_usuario, texto_respuesta)
+    posteriores = [a for a in acciones if a.get("modulo") == "spotify"]
+    accion_id = session.preparar_accion(texto_respuesta, posteriores)
 
     return {
         "usuario": texto_usuario,
         "resultado": texto_respuesta,
         "acciones": acciones,
+        "accion_id": accion_id,
         "estado": jarvis.estado,
     }
 
@@ -120,15 +94,12 @@ def _preparar_respuesta(
 
 
 class Comando(BaseModel):
-    texto: str
+    texto: str = Field(min_length=1, max_length=12000)
 
 
 class AccionPosterior(BaseModel):
-    # Se conserva "resultado" para que el frontend actual siga funcionando.
-    # También se admite una respuesta estructurada o una lista explícita de
-    # acciones para futuras versiones de la interfaz.
-    resultado: Any = None
-    acciones: List[Dict[str, Any]] = Field(default_factory=list)
+    resultado: str | None = None
+    accion_id: str | None = None
 
 
 # -----------------------------------------------------------------------------
@@ -169,7 +140,7 @@ def generar_voz(comando: Comando):
             archivo,
             media_type="audio/mpeg",
             filename="jarvis.mp3",
-            background=None,
+            background=BackgroundTask(Path(archivo).unlink, missing_ok=True),
         )
 
     except Exception as error:
@@ -178,12 +149,12 @@ def generar_voz(comando: Comando):
 
         raise HTTPException(
             status_code=500,
-            detail=f"No se pudo generar el audio: {error}",
+            detail="No se pudo generar el audio.",
         ) from error
 
 
 @app.post("/audio")
-async def procesar_audio(audio: UploadFile = File(...)) -> Dict[str, Any]:
+def procesar_audio(audio: UploadFile = File(...)) -> Dict[str, Any]:
     extension = Path(audio.filename or "").suffix
 
     if not extension:
@@ -200,7 +171,9 @@ async def procesar_audio(audio: UploadFile = File(...)) -> Dict[str, Any]:
     archivo_audio = f"audio_{uuid.uuid4().hex}{extension}"
 
     try:
-        contenido = await audio.read()
+        contenido = audio.file.read(16 * 1024 * 1024 + 1)
+        if len(contenido) > 16 * 1024 * 1024:
+            raise HTTPException(413, "Audio demasiado largo.")
 
         if not contenido:
             raise HTTPException(
@@ -236,37 +209,11 @@ async def procesar_audio(audio: UploadFile = File(...)) -> Dict[str, Any]:
 
 @app.post("/accion-despues")
 def ejecutar_accion_despues(datos: AccionPosterior) -> Dict[str, Any]:
-    try:
-        acciones = list(datos.acciones)
-
-        # Formato futuro: {resultado: {texto: ..., acciones: [...]}}
-        if not acciones and isinstance(datos.resultado, dict):
-            _, acciones = jarvis._normalizar_resultado(datos.resultado)
-
-        # Compatibilidad con la web actual: vuelve a mandar solo el texto.
-        if not acciones and isinstance(datos.resultado, str):
-            acciones = _extraer_acciones_pendientes(datos.resultado.strip())
-
-        if not acciones:
-            return {
-                "ok": True,
-                "resultado": [],
-                "mensaje": "No había acciones posteriores pendientes.",
-            }
-
-        resultados = jarvis.ejecutar_acciones_posteriores(acciones)
-
-        return {
-            "ok": True,
-            "resultado": resultados,
-        }
-
-    except Exception as error:
-        return {
-            "ok": False,
-            "error": str(error),
-        }
-
+    acciones = session.consumir_accion(datos.accion_id, datos.resultado)
+    if not acciones:
+        raise HTTPException(409, "Acción inexistente, vencida o ya ejecutada.")
+    resultados = jarvis.ejecutar_acciones_posteriores(acciones)
+    return {"ok": bool(resultados), "resultado": resultados}
 
 
 # -----------------------------------------------------------------------------
@@ -300,13 +247,17 @@ def car_mode_start_post() -> Dict[str, Any]:
 
 
 @app.get("/spotify/login")
-def spotify_login():
-    url = spotify_service.obtener_url_autorizacion()
+def spotify_login(request: Request):
+    state = secrets.token_urlsafe(32)
+    request.session["spotify_oauth_state"] = state
+    url = spotify_service.obtener_url_autorizacion(state=state)
     return RedirectResponse(url=url)
 
 
 @app.get("/spotify/callback")
 def spotify_callback(
+    request: Request,
+    state: str | None = None,
     code: str | None = None,
     error: str | None = None,
 ):
@@ -314,7 +265,7 @@ def spotify_callback(
         return HTMLResponse(
             content=f"""
             <h2>No se pudo conectar Spotify</h2>
-            <p>{error}</p>
+            <p>{escape(error)}</p>
             """,
             status_code=400,
         )
@@ -325,6 +276,8 @@ def spotify_callback(
             detail="Spotify no devolvió un código.",
         )
 
+    if not state or state != request.session.pop("spotify_oauth_state", None):
+        raise HTTPException(400, "El estado OAuth de Spotify no coincide.")
     spotify_service.procesar_callback(code)
 
     return HTMLResponse(
@@ -392,7 +345,7 @@ def google_callback(
                     padding-top:80px;
                 ">
                     <h1>No se pudo conectar Google</h1>
-                    <p>{error}</p>
+                    <p>{escape(error)}</p>
                     <a href="/web/" style="color:#25dfff;">
                         Volver a Jarvis
                     </a>
@@ -508,7 +461,7 @@ def whoop_callback(
                     padding-top:80px;
                 ">
                     <h1>No se pudo conectar WHOOP</h1>
-                    <p>{error}</p>
+                    <p>{escape(error)}</p>
 
                     <a
                         href="/web/"

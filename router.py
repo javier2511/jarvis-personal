@@ -140,20 +140,7 @@ def ejecutar_memory(accion, parametros):
         return memory.resumen_para_voz(recuerdos)
 
     if accion == "eliminar":
-        consulta = parametros.get("consulta", "").strip()
-
-        if not consulta:
-            return "Necesito saber qué quieres que olvide."
-
-        eliminados = memory.eliminar_por_consulta(consulta)
-
-        if eliminados == 0:
-            return "No encontré un recuerdo que coincida con eso."
-
-        if eliminados == 1:
-            return "Listo. Eliminé ese recuerdo."
-
-        return f"Listo. Eliminé {eliminados} recuerdos relacionados."
+        return "Abre Memoria y confirma qué recuerdo quieres borrar. Así evitamos perder otros datos."
 
     return f"Acción de memoria no reconocida: {accion}"
 
@@ -250,10 +237,7 @@ def ejecutar_maps(accion, parametros):
         return places.resumen()
 
     if accion == "eliminar_lugar":
-        alias = parametros.get("alias", "").strip()
-        if not alias:
-            return "Necesito saber qué lugar quieres eliminar."
-        return places.eliminar(alias)
+        return "Abre Memoria y confirma el lugar exacto que quieres borrar."
 
     return "Acción de Maps no reconocida."
 
@@ -409,7 +393,10 @@ def ejecutar_gmail(accion, parametros):
     return f"No conozco la acción de Gmail: {accion}"
 
 def ejecutar_none(accion, parametros):
-    return "No encontré una acción disponible para ese comando."
+    respuesta = parametros.get("respuesta")
+    if isinstance(respuesta, str) and respuesta.strip():
+        return respuesta.strip()
+    return "¿Me das un poco más de detalle, Javier?"
 
 
 def ejecutar_interpretacion(interpretacion):
