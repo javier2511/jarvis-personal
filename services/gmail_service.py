@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import base64
 import os
+import re
 from datetime import datetime, timedelta
 from email.header import decode_header, make_header
+from email.utils import parseaddr
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Dict, List
@@ -17,6 +19,7 @@ from services.calendar_service import SCOPES
 
 
 MEXICO_TZ = ZoneInfo("America/Mexico_City")
+DOMINIOS_LINKEDIN = ("linkedin.com", "linkedinmail.com")
 
 
 class _TextoHTML(HTMLParser):
@@ -229,34 +232,47 @@ class GmailService:
             ),
         }
 
+    @staticmethod
+    def _es_de_linkedin(remitente: str) -> bool:
+        _, direccion = parseaddr(remitente)
+        dominio = direccion.rpartition("@")[2].casefold().rstrip(".")
+        return any(
+            dominio == base or dominio.endswith("." + base)
+            for base in DOMINIOS_LINKEDIN
+        )
+
     def _buscar(
         self,
         query: str,
         limite: int = 8,
     ) -> List[Dict[str, Any]]:
         service = self.obtener_servicio()
+        limite = max(1, min(int(limite), 20))
+        omitir_linkedin = not re.search(r"\blinkedin(?:mail)?\b", query, re.I)
+        if omitir_linkedin:
+            # Filtrar antes de aplicar el límite para dejar sitio a otros correos.
+            query += "".join(f" -from:{dominio}" for dominio in DOMINIOS_LINKEDIN)
 
-        resultado = (
-            service.users()
-            .messages()
-            .list(
-                userId="me",
-                q=query,
-                maxResults=max(
-                    1,
-                    min(int(limite), 20),
-                ),
-            )
-            .execute()
-        )
-
-        mensajes = resultado.get("messages", [])
-
-        return [
-            self._obtener_mensaje(item["id"])
-            for item in mensajes
-            if item.get("id")
-        ]
+        mensajes = []
+        pagina = None
+        # Cubre subdominios que Gmail pueda devolver sin hacer búsquedas ilimitadas.
+        for _ in range(3):
+            resultado = service.users().messages().list(
+                userId="me", q=query, maxResults=limite, pageToken=pagina
+            ).execute()
+            for item in resultado.get("messages", []):
+                if not item.get("id"):
+                    continue
+                mensaje = self._obtener_mensaje(item["id"])
+                if omitir_linkedin and self._es_de_linkedin(mensaje.get("remitente", "")):
+                    continue
+                mensajes.append(mensaje)
+                if len(mensajes) == limite:
+                    return mensajes
+            pagina = resultado.get("nextPageToken")
+            if not pagina:
+                break
+        return mensajes
 
     @staticmethod
     def _resumir_lista(

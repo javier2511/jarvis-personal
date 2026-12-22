@@ -189,6 +189,7 @@ Reglas de Gmail:
 - Usa importantes cuando pregunte por correos importantes, urgentes, pendientes o que convenga revisar.
 - Usa ultimos cuando pida sus últimos correos o un resumen reciente.
 - Usa de_remitente cuando pregunte qué le mandó una persona o empresa concreta.
+- Si pide expresamente los correos de LinkedIn, usa de_remitente con remitente "LinkedIn". Si pide omitirlos, conserva la consulta habitual, que ya los excluye.
 - Usa buscar para búsquedas generales por asunto, palabra o criterio.
 - Por ahora Gmail es solo lectura. No interpretes órdenes de enviar, responder, eliminar o archivar como acciones disponibles.
 

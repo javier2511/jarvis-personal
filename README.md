@@ -23,6 +23,8 @@ Los mensajes, el contexto y los recuerdos seleccionados pueden enviarse a OpenAI
 
 ## Lectura de correos
 
+Jarvis omite los avisos de LinkedIn en las consultas habituales. Para consultarlos, pide «¿Qué correos me llegaron de LinkedIn?». Este filtro solo afecta a lo que presenta Jarvis y deja intactos los mensajes en Gmail.
+
 Los listados de Gmail muestran asunto, remitente y vista previa. **Ver mensaje** permite leer el texto adicional disponible sin abrir imágenes ni archivos adjuntos. En voz se escuchan solo los asuntos, en el mismo orden. Para que un Atajo de iPhone use la misma lectura, selecciona `texto_voz` al dictar la respuesta de `/comando` o `/audio`. Usa `resultado` para mostrarla en pantalla.
 
 ## Comprobaciones

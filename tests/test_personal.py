@@ -202,3 +202,44 @@ class PersonalTest(unittest.TestCase):
         extraer = self.router.gmail._extraer_texto_payload
         self.assertEqual(extraer({"parts":[adjunto,html]}),"Hola & adiós")
         self.assertEqual(extraer({"parts":[html,parte("text/plain","Texto normal")]}),"Texto normal")
+
+    def test_linkedin_se_omite_en_consultas_habituales(self):
+        gmail = self.router.gmail
+        avisos = {
+            "1": {"remitente":"LinkedIn Jobs <jobs-noreply@LinkedIn.com>", "asunto":"Vacantes"},
+            "2": {"remitente":"Red <news@e.linkedin.com>", "asunto":"Noticias"},
+            "3": {"remitente":"Mensajes <alerts@linkedinmail.com>", "asunto":"Alertas"},
+            "4": {"remitente":"Ana <ana@example.org>", "asunto":"Mi perfil de LinkedIn"},
+        }
+        with patch.object(gmail,"obtener_servicio") as obtener, \
+             patch.object(gmail,"_obtener_mensaje",side_effect=avisos.__getitem__):
+            listar = obtener.return_value.users.return_value.messages.return_value.list
+            listar.return_value.execute.return_value = {"messages":[{"id":i} for i in avisos]}
+            for consulta in (gmail.importantes, gmail.ultimos, gmail.correos_hoy,
+                             lambda: gmail.buscar("perfil"), lambda: gmail.de_remitente("Ana")):
+                respuesta = consulta()
+                self.assertIn("-from:linkedin.com", listar.call_args.kwargs["q"])
+                self.assertIn("-from:linkedinmail.com", listar.call_args.kwargs["q"])
+                self.assertEqual(respuesta["texto_voz"], "Mi perfil de LinkedIn")
+                self.assertEqual(len(respuesta["correos"]["mensajes"]), 1)
+                self.assertNotIn("Vacantes", respuesta["texto"])
+
+    def test_linkedin_permite_consulta_explicita_y_rellena_huecos(self):
+        gmail = self.router.gmail
+        aviso = {"remitente":"Ofertas <empleo@linkedin.com>", "asunto":"Oferta"}
+        otro = {"remitente":"Luis <luis@example.org>", "asunto":"Proyecto"}
+        with patch.object(gmail,"obtener_servicio") as obtener, \
+             patch.object(gmail,"_obtener_mensaje",side_effect=[aviso,otro,aviso,aviso,aviso]):
+            listar = obtener.return_value.users.return_value.messages.return_value.list
+            pagina = {"messages":[{"id":"1"}]}
+            listar.return_value.execute.side_effect = [
+                {**pagina, "nextPageToken":"otra"}, {"messages":[{"id":"2"}]},
+                pagina, pagina, pagina,
+            ]
+            self.assertEqual(gmail.ultimos(limite=1)["texto_voz"], "Proyecto")
+            self.assertEqual(listar.call_args.kwargs["pageToken"], "otra")
+            self.assertEqual(gmail.de_remitente("LinkedIn")["texto_voz"], "Oferta")
+            self.assertNotIn("-from:linkedin", listar.call_args.kwargs["q"])
+            self.assertEqual(gmail.buscar("LINKEDIN")["texto_voz"], "Oferta")
+            self.assertNotIn("-from:linkedin", listar.call_args.kwargs["q"])
+            self.assertEqual(gmail.ultimos(), "No encontré correos recientes.")
