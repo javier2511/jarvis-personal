@@ -76,6 +76,9 @@ class PersonalTest(unittest.TestCase):
             r = self.client.post("/comando",json={"texto":"Organiza mi viaje"})
             self.assertEqual(r.json()["resultado"],"¿Para cuándo?")
             self.client.post("/comando",json={"texto":"Para el martes"})
+            primera = crear.call_args_list[0].kwargs
+            self.assertEqual(primera["text"]["format"]["type"], "json_object")
+            self.assertIn("JSON", primera["input"])
             self.assertIn("Organiza mi viaje", crear.call_args.kwargs["input"])
             self.assertIn("¿Para cuándo?", crear.call_args.kwargs["input"])
             self.assertFalse(crear.call_args.kwargs["store"])

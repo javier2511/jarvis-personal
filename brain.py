@@ -521,6 +521,8 @@ def interpretar_comando(texto_usuario, memoria_contexto=""):
         store=False,
         text={"format": {"type": "json_object"}},
         input=f"""
+Interpreta el mensaje y devuelve el objeto JSON definido en las instrucciones.
+
 Fecha actual:
 {fecha_actual}
 

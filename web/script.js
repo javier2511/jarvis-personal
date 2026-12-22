@@ -256,7 +256,34 @@ $('command').onsubmit = event => {
   $('text').value = '';
   run(text);
 };
-for (const button of $('shortcuts').children) button.onclick = () => run(button.dataset.text);
+const services = {
+  google: 'Google para Calendar y Gmail',
+  whoop: 'WHOOP',
+  spotify: 'Spotify'
+};
+for (const button of $('shortcuts').children) {
+  button.onclick = async () => {
+    const {service, text} = button.dataset;
+    setState('thinking');
+    try {
+      const status = await api('/' + service + '/status');
+      if (!status.conectado) {
+        const reply = message('Necesito tu autorización para acceder a este servicio.');
+        const link = document.createElement('a');
+        link.href = '/' + service + '/login';
+        link.textContent = 'Conectar ' + services[service] + ' ↗';
+        reply.append(document.createElement('br'),link);
+        messages.scrollTop = messages.scrollHeight;
+        return;
+      }
+      await run(text);
+    } catch (e) {
+      $('notice').textContent = e.message;
+    } finally {
+      setState('idle');
+    }
+  };
+}
 
 async function microphone() {
   if (state === 'speaking') return cancelSpeech?.();
