@@ -5,11 +5,25 @@ from brain import interpretar_comando
 from services.memory_service import MemoryService
 
 
+ACCESOS = {
+    "que tengo en mi agenda hoy": ("calendar", "eventos_hoy"),
+    "como amaneci segun whoop": ("whoop", "resumen_hoy"),
+    "que esta sonando en spotify": ("spotify", "cancion_actual"),
+    "reanuda mi musica en spotify": ("spotify", "reanudar"),
+    "pausa mi musica en spotify": ("spotify", "pausa"),
+    "siguiente cancion en spotify": ("spotify", "siguiente"),
+    "cancion anterior en spotify": ("spotify", "anterior"),
+}
+
+
 class AIService:
     def __init__(self):
         self.memory = MemoryService()
 
     def interpretar(self, texto):
+        acceso = ACCESOS.get(normalizar(texto))
+        if acceso:
+            return {"modulo": acceso[0], "accion": acceso[1], "parametros": {}}
         orden = orden_personal(texto) or orden_correo(texto)
         if orden:
             return orden

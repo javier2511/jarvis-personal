@@ -20,6 +20,7 @@ import personal
 import session
 from jarvis import Jarvis
 from services.calendar_service import CalendarService
+from services.gmail_service import GmailService
 from services.spotify_service import SpotifyService
 from services.preference_service import normalizar
 from services.tts_service import TTSService
@@ -31,7 +32,7 @@ from services.routine_service import RoutineService
 # APLICACIÓN Y SERVICIOS
 # -----------------------------------------------------------------------------
 
-app = FastAPI(title="Jarvis API", version="3.2")
+app = FastAPI(title="Jarvis API", version="3.3")
 app.middleware("http")(personal.acceso_privado)
 app.include_router(personal.router)
 
@@ -58,6 +59,7 @@ tts = TTSService()
 openai_client = OpenAI()
 spotify_service = SpotifyService()
 calendar_service = CalendarService()
+gmail_service = GmailService()
 whoop_service = WhoopService()
 routine_service = RoutineService()
 
@@ -96,7 +98,7 @@ def _preparar_respuesta(
         "estado": jarvis.estado,
     }
     if isinstance(resultado_crudo, dict):
-        for campo in ("correos", "borrador", "lectura"):
+        for campo in ("correos", "borrador", "lectura", "panel", "actualizar"):
             if campo in resultado_crudo:
                 respuesta[campo] = resultado_crudo[campo]
     return respuesta
@@ -125,6 +127,29 @@ class AccionPosterior(BaseModel):
 @app.get("/")
 def home() -> Dict[str, str]:
     return {"mensaje": "Jarvis API funcionando", "version": app.version}
+
+
+@app.get("/panel/{tipo}")
+def panel(tipo: str):
+    """Lecturas independientes. Sin generar mensajes, ejecutar acciones ni alterar la lista de Gmail."""
+    def correo():
+        return gmail_service.resumen_matutino() or {"revisados": 0, "urgentes": 0, "importantes": 0}
+
+    fuentes = {
+        "agenda": (calendar_service, calendar_service.agenda),
+        "correo": (gmail_service, correo),
+        "salud": (whoop_service, lambda: whoop_service.metricas_panel(whoop_service.resumen_hoy())),
+        "musica": (spotify_service, spotify_service.reproduccion),
+    }
+    if tipo not in fuentes:
+        raise HTTPException(404, "Panel desconocido.")
+    servicio, consultar = fuentes[tipo]
+    try:
+        if not servicio.esta_conectado():
+            return {"estado": "desconectado"}
+        return {"estado": "ok", "tipo": tipo, "datos": consultar()}
+    except Exception:
+        return {"estado": "no_disponible"}
 
 
 @app.post("/comando")

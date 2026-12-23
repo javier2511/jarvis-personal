@@ -61,7 +61,7 @@ class PersonalTest(unittest.TestCase):
 
     def test_despliegue(self):
         with TestClient(self.api.app, base_url="https://testserver") as anon:
-            self.assertEqual(anon.get("/").json()["version"],"3.2")
+            self.assertEqual(anon.get("/").json()["version"],"3.3")
             page = anon.get("/web/")
             self.assertIn("frame-ancestors 'none'",page.headers["content-security-policy"])
             self.assertEqual(page.headers["cache-control"],"no-store")
@@ -467,3 +467,92 @@ class PersonalTest(unittest.TestCase):
         self.assertEqual(self.client.get("/web/vendor/fvad/libfvad.wasm").content[:4],b"\0asm")
         for ruta in ["mic-worklet.js", "hands-free.js"]:
             self.assertEqual(self.client.get("/web/"+ruta).status_code,200)
+
+    def test_paneles_privados_y_fallos_independientes(self):
+        with TestClient(self.api.app, base_url="https://testserver") as anon:
+            for tipo in ["agenda", "salud", "musica", "correo"]:
+                self.assertEqual(anon.get("/panel/"+tipo).status_code, 401)
+        self.assertEqual(self.client.get("/panel/otro").status_code, 404)
+        with patch.object(self.api.whoop_service, "esta_conectado", return_value=True), \
+             patch.object(self.api.whoop_service, "resumen_hoy", side_effect=RuntimeError("token privado")), \
+             patch.object(self.api.spotify_service, "esta_conectado", return_value=False), \
+             patch.object(self.api.spotify_service, "_playback_actual") as consultar:
+            self.assertEqual(self.client.get("/panel/salud").json(), {"estado":"no_disponible"})
+            self.assertEqual(self.client.get("/panel/musica").json(), {"estado":"desconectado"})
+            consultar.assert_not_called()
+        self.assertFalse(self.client.get("/sesion").json()["turnos"])
+
+    def test_panel_correo_cuenta_sin_leer_ni_cambiar_lista(self):
+        mensaje = {"remitente":"Ana", "asunto":"Cita", "cuerpo":"Mensaje original"}
+        lista = self.lista_simulada({"a":mensaje})["correos"]
+        with patch.object(self.api.gmail_service, "esta_conectado", return_value=True), \
+             patch.object(self.api.gmail_service, "_buscar", return_value=[{"prioridad":"urgente",
+                          "asunto":"Secreto","id":"b"}]) as buscar, \
+             patch.object(self.router.gmail, "_obtener_mensaje", return_value=mensaje) as obtener:
+            r = self.client.get("/panel/correo")
+            self.assertEqual(r.headers["cache-control"], "no-store")
+            self.assertEqual(r.json()["datos"], {"urgentes":1,"importantes":0,"revisados":1})
+            self.assertTrue(buscar.call_args.kwargs["encabezados"])
+            self.assertNotIn("Secreto",r.text)
+            self.comando("Léeme el primero", lista_id=lista["lista_id"])
+            obtener.assert_called_once_with("a")
+
+    def test_agenda_estructurada_horas_y_voz(self):
+        calendar = self.router.calendar
+        with patch.object(calendar, "obtener_servicio") as service:
+            listar = service.return_value.events.return_value.list
+            listar.return_value.execute.return_value = {"items": [
+                {"summary":"Festivo", "start":{"date":"2026-01-02"}, "description":"Privado"},
+                {"summary":"Reunión", "start":{"dateTime":"2026-01-02T17:15:00Z"},
+                 "end":{"dateTime":"2026-01-02T18:00:00Z"}, "attendees":["Otro dato privado"]},
+            ]}
+            r = self.comando("¿Qué tengo en mi agenda hoy?")
+            self.assertEqual(r["panel"]["tipo"], "agenda")
+            eventos = r["panel"]["datos"]["eventos"]
+            self.assertIsNone(eventos[0]["inicio"])
+            self.assertIn("11:15", eventos[1]["inicio"])
+            self.assertIn("Todo el día - Festivo", r["texto_voz"])
+            self.assertIn("11:15 - Reunión", r["texto_voz"])
+            self.assertNotIn("privado", str(r).lower())
+            listar.assert_called_once()
+            listar.return_value.execute.return_value = {"items":[]}
+            self.assertEqual(calendar.eventos_hoy(), "No tienes eventos hoy.")
+
+    def test_metricas_whoop_y_atributos_de_spotify(self):
+        with patch.object(self.api.whoop_service, "esta_conectado", return_value=True), \
+             patch.object(self.api.whoop_service, "resumen_hoy", return_value={
+                 "recovery":0, "strain":2.2, "clave_privada":"prueba"}):
+            datos = self.client.get("/panel/salud").json()["datos"]
+            self.assertEqual(datos["recovery"], 0)
+            self.assertIsNone(datos["sleep_hours"])
+            self.assertNotIn("clave_privada",datos)
+        with patch.object(self.router.whoop, "resumen_hoy", return_value={"sleep_hours":7.5}) as resumen:
+            r = self.comando("¿Cómo amanecí según WHOOP?")
+            self.assertEqual(r["panel"]["datos"]["sleep_hours"], 7.5)
+            self.assertEqual(r["resultado"],r["texto_voz"])
+            resumen.assert_called_once()
+        with patch.object(self.router.spotify_api, "_playback_actual", return_value={
+                "item":{"name":"Mi canción", "artists":[{"name":"Grupo"}],"duration_ms":180000},
+                "is_playing":True, "device":{"id":"privado"}, "progress_ms":42000}), \
+             patch.object(self.router.spotify_api, "reproducir") as reproducir:
+            r = self.comando("¿Qué está sonando en Spotify?")
+            self.assertEqual(r["panel"]["datos"]["posicion"], 42000)
+            self.assertIn("Mi canción",r["texto_voz"])
+            self.assertNotIn("privado",str(r))
+            reproducir.assert_not_called()
+
+    def test_instalacion_con_acceso_cerrado(self):
+        with TestClient(self.api.app, base_url="https://testserver") as anon:
+            pagina = anon.get("/web/").text
+            self.assertIn('rel="apple-touch-icon"',pagina)
+            self.assertIn('rel="manifest"',pagina)
+            manifest = anon.get("/web/manifest.webmanifest").json()
+            self.assertEqual(manifest["start_url"],"/web/")
+            self.assertEqual(manifest["scope"],"/web/")
+            self.assertEqual(manifest["display"],"standalone")
+            self.assertEqual(anon.get("/web/sw.js").status_code,200)
+            for icon in [*manifest["icons"], {"src":"/web/apple-touch-icon.png","sizes":"180x180"}]:
+                png = anon.get(icon["src"]).content
+                self.assertTrue(png.startswith(b"\x89PNG"))
+                width, height = [int.from_bytes(png[n:n+4],"big") for n in (16,20)]
+                self.assertEqual(f"{width}x{height}",icon["sizes"])

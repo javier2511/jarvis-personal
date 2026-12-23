@@ -564,3 +564,9 @@ class WhoopService:
                 "access_token"
             )
         )
+
+    @staticmethod
+    def metricas_panel(datos):
+        return {clave: datos.get(clave) for clave in (
+            "recovery", "strain", "sleep_hours", "sleep_performance", "hrv", "resting_heart_rate"
+        )}

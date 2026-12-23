@@ -10,7 +10,7 @@ from services.voice_service import VoiceService
 class Jarvis:
     def __init__(self):
         self.nombre = "Jarvis"
-        self.version = "3.2"
+        self.version = "3.3"
         self.estado = "en_espera"
 
         self.voice = VoiceService()
@@ -45,6 +45,11 @@ class Jarvis:
             if interpretacion.get("modulo") == "gmail" and interpretacion.get("accion") in {"leer", "borrador"}:
                 interpretacion["parametros"]["lista_id"] = lista_id
             resultado = self.ejecutar(interpretacion)
+            modulo = interpretacion.get("modulo")
+            if modulo in {"spotify", "calendar"} and isinstance(resultado, str):
+                resultado = {"texto": resultado, "actualizar": "musica" if modulo == "spotify" else "agenda"}
+            if modulo == "preferencias" and interpretacion.get("parametros", {}).get("tipo") == "correo":
+                resultado = {"texto": resultado, "actualizar": "correo"}
             self.cambiar_estado("en_espera")
             return resultado
 

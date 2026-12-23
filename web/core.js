@@ -51,6 +51,43 @@
       }
     }
   }
+  // Segmentos, graduaciones y marcas de orientación dibujados en una capa independiente.
+  function instrument(c) {
+    c.lineCap='butt';
+    for(let i=0;i<144;i++) {
+      const a = i*tau/144;
+      c.beginPath();
+      c.arc(0,0,234,a,a+0.024);
+      c.lineWidth=i%12===0?6:2;
+      c.strokeStyle=i%12===0?'#96efffcd':'#70ddff58';
+      c.stroke();
+    }
+    for(let quadrant=0;quadrant<4;quadrant++) {
+      c.save();
+      c.rotate(quadrant*tau/4);
+      const warm = quadrant%2;
+      for (let i=0; i<13; i++) {
+        c.beginPath();
+        c.arc(0,0,211,.37+i*.028,.388+i*.028);
+        c.strokeStyle=warm?'#f6ba6e':'#7ee8ff';
+        c.lineWidth=4.2;
+        c.globalAlpha=.45+.55*i/12;
+        c.stroke();
+      }
+      c.beginPath();
+      c.arc(0,0,244,.06,.30);
+      c.arc(0,0,244,.63,.75);
+      c.lineWidth=1;
+      c.strokeStyle='#4aaad860';
+      c.stroke();
+      c.beginPath();
+      c.moveTo(227,0); c.lineTo(238,-4); c.lineTo(238,4);
+      c.closePath();
+      c.fillStyle=warm?'#ffc28a':'#c3fcff';
+      c.fill();
+      c.restore();
+    }
+  }
   function halo(c) {
     function arc(r,a,b,color,width=1) {
       c.beginPath();
@@ -59,7 +96,7 @@
       c.arc(0,0,r,a,b);
       c.stroke();
     }
-    for (const r of [154,162,188,207,225]) arc(r,0,tau,'#5cbdec44',.85);
+    for (const r of [154,162,188,201,225]) arc(r,0,tau,'#5cbdec44',.85);
     for (let i=0; i<180; i++) {
       const a = i*tau/180;
       const major = i%15===0;
@@ -121,7 +158,34 @@
     }
     glow(c,0,0,65,[[0,'#ffffff'],[.16,'#bcffff'],[.55,'#15bbff88'],[1,'#005dff00']]);
   }
+  // Proyección de órbitas inclinadas. La mitad lejana queda detrás de la esfera.
+  function orbits(time, level, color, foreground) {
+    ctx.save();
+    ctx.scale(size/500,size/500);
+    ctx.globalCompositeOperation='lighter';
+    const radius = 168+level*9;
+    for (let k=0;k<3;k++) {
+      ctx.save();
+      ctx.rotate(time*.07+k*tau/3);
+      const tilt=.36+.13*sin(time*.34+k);
+      for (let i=0;i<205;i++) {
+        const a=i*tau/205+time*.28;
+        const depth=sin(a)*Math.sqrt(1-tilt*tilt);
+        if ((depth>0)!==foreground) continue;
+        const f=490/(490-depth*radius);
+        const x=radius*f*cos(a),y=radius*f*sin(a)*tilt;
+        const weight=.5+.5*cos(i*.0613-time*1.35);
+        const r=f*(.5+weight*.95);
+        ctx.globalAlpha=(foreground ? .36 : .2)*(.24+.76*weight);
+        ctx.fillStyle=color;
+        ctx.fillRect(x-r/2,y-r/2,r,r);
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
   const rings = document.createElement('canvas'), ball = document.createElement('canvas');
+  const scaleRing = document.createElement('canvas');
   let ctx, size, last = 0;
   function resize() {
     size = core.clientWidth;
@@ -133,22 +197,47 @@
       draw(c);
     }
     layer(rings,halo);
+    layer(scaleRing,instrument);
     layer(ball,sphere);
     waves();
     render(0);
   }
-  let phase = 0;
+  let phase = 0, response = 0;
   function render(t) {
     if(!ctx || !size) return;
-    const busy = !['idle','waiting'].includes(document.body.dataset.state);
-    const level = document.body.dataset.state === 'listening' ? window.jarvisLevel || 0 : 0;
+    const status = document.body.dataset.state;
+    const busy = !['idle','waiting'].includes(status);
+    const tint = {listening:'#66ffd0',thinking:'#ffbd78',loading:'#ffbd78',speaking:'#9cbdff'}[status] || '#57dfff';
+    const target = status==='listening' || status==='speaking' ? window.jarvisLevel || 0 : 0;
+    response += (target-response)*.35;
     phase += Math.min(.05,Math.max(0,t-last/1000)) * (busy ? 1.3 : .14);
     ctx.clearRect(-size/2,-size/2,size,size);
-    for(const [canvas,angle,scale] of [[rings,-t*.035,1],[ball,phase,1+level*.115+sin(t*(busy?7:1.5))*(busy?.055:.018)]]) {
+    const layer=(canvas,angle,scale=1)=>{
       ctx.save();
       ctx.rotate(angle);
       ctx.scale(scale,scale);
       ctx.drawImage(canvas,-size/2,-size/2,size,size);
+      ctx.restore();
+    };
+    if (size>145) orbits(t,response,tint,false);
+    layer(ball,phase,1+response*.085+sin(t*(busy?7:1.5))*(busy ? .045 : .015));
+    layer(rings,-t*.043);
+    if (size>145) {
+      layer(scaleRing,t*.027+.17);
+      orbits(t,response,tint,true);
+    }
+    // Estado de la voz sin depender exclusivamente del movimiento.
+    if (busy || status==='waiting') {
+      ctx.save();
+      ctx.scale(size/500,size/500);
+      ctx.shadowBlur=9; ctx.shadowColor=tint; ctx.strokeStyle=tint;
+      ctx.lineWidth=2+response*6;
+      for(let i=0;i<4;i++) {
+        const a=i*tau/4+phase;
+        ctx.beginPath();
+        ctx.arc(0,0,177+response*4,a,a+(busy ? .68 : .32)+response*.6);
+        ctx.stroke();
+      }
       ctx.restore();
     }
   }
@@ -160,5 +249,7 @@
     requestAnimationFrame(animate);
   }
   new ResizeObserver(resize).observe(field);
+  new MutationObserver(() => { if (reduced.matches) render(0); })
+    .observe(document.body,{attributes:true,attributeFilter:['data-state']});
   requestAnimationFrame(animate);
 })();

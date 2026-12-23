@@ -471,26 +471,26 @@ class SpotifyService:
 
         return "Canción anterior."
 
-    def cancion_actual(self):
-        spotify = self.cliente()
-        actual = spotify.current_playback()
+    def reproduccion(self):
+        actual = self._playback_actual() or {}
+        item = actual.get("item") or {}
+        if not item or actual.get("currently_playing_type") == "ad":
+            return {}
+        return {
+            "cancion": item.get("name") or "Sin título",
+            "artista": ", ".join(a["name"] for a in item.get("artists", []) if a.get("name")),
+            "sonando": bool(actual.get("is_playing")),
+            "duracion": item.get("duration_ms"),
+            "posicion": actual.get("progress_ms"),
+        }
 
-        if not actual or not actual.get("item"):
+    @staticmethod
+    def texto_reproduccion(datos):
+        if not datos:
             return "No hay una canción reproduciéndose."
+        estado = "Está sonando" if datos["sonando"] else "Tienes pausada"
+        artista = f', de {datos["artista"]}' if datos["artista"] else ""
+        return f'{estado} {datos["cancion"]}{artista}.'
 
-        item = actual["item"]
-        cancion = item.get("name", "una canción")
-        artistas = ", ".join(
-            artista["name"]
-            for artista in item.get("artists", [])
-        )
-
-        if actual.get("is_playing"):
-            estado = "Está sonando"
-        else:
-            estado = "Tienes pausada"
-
-        if artistas:
-            return f"{estado} {cancion}, de {artistas}."
-
-        return f"{estado} {cancion}."
+    def cancion_actual(self):
+        return self.texto_reproduccion(self.reproduccion())

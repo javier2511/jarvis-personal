@@ -232,7 +232,11 @@ class HandsFree {
       const source = context.createMediaStreamSource(this.stream);
       source.connect(node,0,0);
       this.output = context.createGain();
-      this.output.connect(context.destination);
+      const meter = context.createAnalyser();
+      meter.fftSize = 1024;
+      const waveform = new Float32Array(meter.fftSize);
+      this.output.connect(meter);
+      meter.connect(context.destination);
       this.output.connect(node,0,1);
       node.connect(context.destination);
       const lost = () => this.close('Se interrumpió el micrófono. Activa manos libres para continuar.');
@@ -245,7 +249,12 @@ class HandsFree {
         if (this.closed || this.phase === 'thinking') return;
         try {
           const frame = this.detector.process(data, this.phase === 'speaking' || performance.now() < this.echoUntil);
-          window.jarvisLevel = frame.level;
+          if (this.phase === 'speaking') {
+            meter.getFloatTimeDomainData(waveform);
+            let power = 0;
+            for (const sample of waveform) power += sample*sample;
+            window.jarvisLevel = Math.min(1,Math.sqrt(power/waveform.length)*9);
+          } else window.jarvisLevel = frame.level;
           if (frame.start) {
             this.cancelTurn();
             this.change('listening');

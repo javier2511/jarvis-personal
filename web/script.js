@@ -36,7 +36,7 @@ function setState(next) {
     $(id).disabled = !enabled.includes(next) || !name;
     $(id).setAttribute('aria-label',live && next === 'listening' ? 'Enviar ahora' : label);
   }
-  document.querySelectorAll('#shortcuts button, #command .send, #memory, #restart, .mail-actions button')
+  document.querySelectorAll('#shortcuts button, #command .send, #memory, #restart, #home, #resume, #refresh, .mail-actions button, .player-actions button')
     .forEach(button => button.disabled = !ready);
   $('logout').disabled = !live && !ready;
 }
@@ -56,6 +56,7 @@ function clock() {
 function resetView() {
   currentList = 'sin-lista';
   messages.replaceChildren();
+  $('resume').hidden = true;
   body.classList.remove('chat');
   $('text').value = '';
   $('notice').textContent = '';
@@ -66,6 +67,7 @@ function lock() {
   stopMicrophones();
   cancelSpeech?.();
   name = '';
+  Panels.clear();
   $('drawer').close();
   $('preference').checked = false;
   $('facts').replaceChildren();
@@ -90,6 +92,7 @@ async function api(url, method='GET', data, signal) {
   } catch {
     throw new Error('No pude conectar con Jarvis. Revisa tu conexión.');
   }
+  if (signal?.aborted) throw new Error('Operación cancelada.');
   if (response.status === 401) {
     lock();
     throw new Error(url === '/acceso' ? 'Clave incorrecta.' : 'Inicia sesión para continuar.');
@@ -107,6 +110,7 @@ async function api(url, method='GET', data, signal) {
 
 function message(text, user=false) {
   body.classList.add('chat');
+  $('resume').hidden = true;
   const article = document.createElement('article');
   if (user) article.className = 'user';
   else {
@@ -131,7 +135,19 @@ async function openSession() {
     message(turn.jarvis);
   }
   setState('idle');
+  Panels.update();
 }
+
+$('home').onclick = () => {
+  body.classList.remove('chat');
+  $('resume').hidden = !messages.childElementCount;
+  Panels.update();
+};
+$('resume').onclick = () => {
+  body.classList.add('chat');
+  $('resume').hidden = true;
+  messages.scrollTop = messages.scrollHeight;
+};
 
 $('login').onsubmit = async event => {
   event.preventDefault();
@@ -161,6 +177,7 @@ $('restart').onclick = async () => {
   try {
     await api('/conversacion','DELETE');
     resetView();
+    Panels.update();
     $('text').focus();
   } catch(e) { $('notice').textContent = e.message; }
   finally { setState('idle'); }
@@ -319,6 +336,7 @@ async function run(text, recording, conversation, signal) {
     const emailList = Boolean(data.correos?.mensajes?.length);
     keepPosition = emailList;
     const reply = emailList ? showEmails(data.correos) : message(data.resultado);
+    if (Panels.answer(data, reply)) keepPosition = true;
     if (data.borrador || data.lectura) {
       reply.scrollIntoView({block:'start'});
       keepPosition = true;
@@ -361,6 +379,7 @@ async function run(text, recording, conversation, signal) {
         button.disabled = true;
         try {
           const result = await api('/accion-despues','POST',{accion_id:data.accion_id});
+          Panels.invalidate('musica');
           button.textContent = result.ok ? result.resultado[0] : 'No pude iniciar Spotify.';
         } catch { button.textContent = 'Acción no disponible. Pide música de nuevo.'; }
       };
@@ -415,7 +434,7 @@ for (const button of $('shortcuts').children) {
     setState('thinking');
     try {
       const status = await api('/' + service + '/status');
-      if (!status.conectado) {
+      if (!status.conectado || button.dataset.result === 'desconectado') {
         const reply = message('Necesito tu autorización para acceder a este servicio.');
         const link = document.createElement('a');
         link.href = '/' + service + '/login';
@@ -543,6 +562,7 @@ async function saveSetting(contenido) {
   settings.forEach(button => button.disabled = true);
   try {
     const item = await api('/memoria','POST',{contenido,preferencia:true});
+    if (item.regla?.tipo === 'correo') Panels.invalidate('correo');
     await listMemory();
     $('feedback').textContent = item.duplicado ? 'Ya lo recordaba.' : 'Preferencia guardada.';
   } catch(e) { $('feedback').textContent = e.message; }
@@ -588,6 +608,8 @@ async function listMemory() {
       try {
         await api('/memoria/'+encodeURIComponent(item.id),'DELETE');
         resetView();
+        Panels.invalidate('correo');
+        Panels.update();
         $('feedback').textContent = 'Recuerdo eliminado.';
         await listMemory();
       } catch(e) { $('feedback').textContent = e.message; }
@@ -606,6 +628,7 @@ $('memory').onclick = async () => {
   catch(e) { $('facts').textContent = e.message; }
   finally { settings.forEach(button => button.disabled = false); }
 };
+$('drawer').onclose = () => Panels.update();
 $('dismiss').onclick = () => $('drawer').close();
 $('remember').onsubmit = async event => {
   event.preventDefault();
@@ -613,6 +636,7 @@ $('remember').onsubmit = async event => {
   if (!contenido) return;
   try {
     const item = await api('/memoria','POST',{contenido,preferencia:$('preference').checked});
+    if (item.regla?.tipo === 'correo') Panels.invalidate('correo');
     $('feedback').textContent = item.duplicado ? 'Ya lo recordaba.' : 'Recuerdo guardado.';
     $('fact').value = '';
     $('preference').checked = false;

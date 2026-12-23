@@ -28,7 +28,8 @@ gmail = GmailService()
 
 def ejecutar_calendar(accion, parametros):
     if accion == "eventos_hoy":
-        return calendar.eventos_hoy()
+        agenda = calendar.agenda()
+        return {"texto": calendar.texto_agenda(agenda), "panel": {"tipo": "agenda", "datos": agenda}}
 
     if accion == "proximo_evento":
         return calendar.proximo_evento()
@@ -180,7 +181,8 @@ def ejecutar_spotify(accion, parametros):
         return spotify_api.anterior()
 
     if accion == "cancion_actual":
-        return spotify_api.cancion_actual()
+        datos = spotify_api.reproduccion()
+        return {"texto": spotify_api.texto_reproduccion(datos), "panel": {"tipo": "musica", "datos": datos}}
 
     return f"No conozco la acción de Spotify: {accion}"
 
@@ -262,6 +264,11 @@ def _formatear_horas(horas):
 
 def ejecutar_whoop(accion, parametros):
     datos = whoop.resumen_hoy()
+    return {"texto": _texto_whoop(accion, datos),
+            "panel": {"tipo": "salud", "datos": whoop.metricas_panel(datos)}}
+
+
+def _texto_whoop(accion, datos):
 
     recovery = datos.get("recovery")
     hrv = datos.get("hrv")

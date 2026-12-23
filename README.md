@@ -1,4 +1,4 @@
-# Jarvis personal · versión 3.2
+# Jarvis personal · versión 3.3
 
 La página está en `/web/`. La ruta `/` responde con el estado de la API.
 
@@ -12,6 +12,19 @@ La página está en `/web/`. La ruta `/` responde con el estado de la API.
 - Monta un volumen privado persistente en `/app/data`. Revisa `JARVIS_MEMORY_PATH` (por defecto `/app/data/jarvis_memory.json`), `WHOOP_TOKEN_PATH`, `SPOTIFY_CACHE_PATH` y `GOOGLE_TOKEN_PATH`. Para Google, el valor predeterminado es `token.json` en el directorio de trabajo. Conserva los archivos anteriores al modificar las rutas.
 - Instala con `python -m pip install -r requirements.txt`. El Procfile ejecuta `uvicorn api:app --host 0.0.0.0 --port $PORT`. Para pruebas locales usa HTTPS o localhost por las cookies seguras y los permisos de micrófono. Carga las variables en el entorno o en un archivo local `.env`.
 - Entra en `/web/` con la clave. Si hace falta, autoriza las cuentas en `/spotify/login`, `/google/login` y `/whoop/login` desde el mismo navegador. Registra en cada proveedor su ruta correspondiente `/spotify/callback`, `/google/callback` o `/whoop/callback`.
+
+## Pantalla de inicio e instalación
+
+La versión 3.3 es una aplicación web instalable. En el iPhone, abre la página en Safari, toca **Compartir** y luego **Agregar a inicio**. Si aparece la opción **Abrir como app web**, actívala y pulsa **Agregar**. Abre Jarvis desde su icono y accede con tu clave. El botón de instalación en la cabecera muestra las instrucciones y, en navegadores compatibles, el instalador del dispositivo. Se necesita conexión a internet.
+
+Al entrar, los cuatro paneles consultan tus servicios conectados. El botón junto a la fecha actualiza los datos. Al volver a **Inicio**, los paneles vuelven a consultar datos antiguos o modificados. **Volver al chat** recupera la conversación abierta sin borrarla. El indicador de Spotify refleja el estado de la última consulta.
+
+- **Mi agenda** muestra el evento en curso o el próximo de la jornada en horario de Ciudad de México. Al tocarlo se abre el calendario de hoy.
+- **Mis correos** cuenta mensajes urgentes e importantes entre hasta ocho correos recientes sin leer de las últimas 24 horas, usando los filtros personales. Al abrirlo se consulta la lista habitual de importantes o pendientes de los últimos siete días.
+- **Mi salud** muestra la recuperación y el sueño de WHOOP. El detalle incluye indicadores de esfuerzo y los datos disponibles del día.
+- **Mi música** muestra la última reproducción de Spotify y abre los controles. Si no hay una canción activa, puedes reanudar la música tocando el panel que indica **Reanudar**.
+
+Las consultas de inicio son de lectura y funcionan por separado. El servicio web no guarda datos privados para usarlos sin conexión. Si la conexión falla al abrir la aplicación, muestra un aviso con la opción de reintentar.
 
 ## Manos libres
 

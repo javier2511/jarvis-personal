@@ -4,11 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#040910">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Jarvis">
+  <link rel="manifest" href="/web/manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="/web/apple-touch-icon.png">
   <title>Jarvis · Asistente personal</title>
   <link rel="icon" href="/web/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/web/style.css">
   <script defer src="/web/core.js"></script>
   <script defer src="/web/hands-free.js"></script>
+  <script defer src="/web/panels.js"></script>
+  <script defer src="/web/install.js"></script>
   <script defer src="/web/script.js"></script>
 </head>
 <body class="locked" data-state="idle">
@@ -26,23 +34,35 @@
     <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
     <symbol id="add" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
     <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></symbol>
+    <symbol id="installIcon" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+    <symbol id="shareIcon" viewBox="0 0 24 24"><path d="M12 15V2m-4 4 4-4 4 4M7 9H4v12h16V9h-3"/></symbol>
+    <symbol id="refreshIcon" viewBox="0 0 24 24"><path d="M3 10a9 9 0 0 1 15-5l3 3m0-6v6h-6m6 6a9 9 0 0 1-15 5l-3-3m0 6v-6h6"/></symbol>
+    <symbol id="corner" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+    <symbol id="back" viewBox="0 0 24 24"><path d="M21 12H4m7-7-7 7 7 7"/></symbol>
+    <symbol id="bubble" viewBox="0 0 24 24"><path d="M4 4h16v13H9l-5 4zM8 9h8M8 13h4"/></symbol>
   </svg>
   <header>
     <div class="brand">
       <svg viewBox="0 0 42 44" aria-hidden="true"><path d="M4 24V12L21 2l17 10v20L21 42 5 32" stroke-width="2.6"/><path d="M14 13h14v15l-7 4-9-5" stroke-width="4"/></svg>
-      JARVIS
+      JARVIS <small>3.3</small>
     </div>
+    <div class="tools">
     <nav class="private">
       <span id="connection">En línea</span>
-      <button id="memory"><svg><use href="#brain"/></svg>Memoria</button>
+      <button id="memory" aria-label="Memoria" title="Memoria"><svg><use href="#brain"/></svg><span>Memoria</span></button>
       <button id="volume" class="icon" aria-label="Silenciar voz" title="Silenciar voz"><svg><use href="#speaker"/></svg></button>
       <button id="logout" class="icon" aria-label="Cerrar sesión" title="Cerrar sesión"><svg><use href="#lock"/></svg></button>
     </nav>
     <span class="public"><svg><use href="#lock"/></svg>Acceso privado</span>
+    <button id="install" class="icon" aria-label="Instalar Jarvis" title="Instalar Jarvis"><svg><use href="#installIcon"/></svg></button>
+    </div>
   </header>
   <main>
     <section class="welcome">
-      <time id="date"></time>
+      <div class="dateline">
+        <time id="date"></time>
+        <button id="refresh" class="private" aria-label="Actualizar paneles" title="Actualizar paneles"><svg><use href="#refreshIcon"/></svg></button>
+      </div>
       <h1 id="greeting">Acceso a <em>Jarvis</em></h1>
     </section>
     <div class="stage">
@@ -62,19 +82,32 @@
       </button>
     </div>
     <div class="tips" id="liveTip" hidden>Di «Termina la conversación» para apagar el micrófono</div>
+    <section id="shortcuts" class="private" aria-label="Paneles de hoy">
+      <button data-tile="agenda" data-service="google" data-text="¿Qué tengo en mi agenda hoy?">
+        <span class="tile-label"><svg><use href="#calendar"/></svg>Mi agenda<svg><use href="#corner"/></svg></span>
+        <span class="tile-content">Consultar agenda</span>
+      </button>
+      <button data-tile="correo" data-service="google" data-text="¿Qué correos importantes tengo?">
+        <span class="tile-label"><svg><use href="#mail"/></svg>Mis correos<svg><use href="#corner"/></svg></span>
+        <span class="tile-content">Revisar correo</span>
+      </button>
+      <button data-tile="salud" data-service="whoop" data-text="¿Cómo amanecí según WHOOP?">
+        <span class="tile-label"><svg><use href="#pulse"/></svg>Mi salud<svg><use href="#corner"/></svg></span>
+        <span class="tile-content">Consultar WHOOP</span>
+      </button>
+      <button data-tile="musica" data-service="spotify" data-text="¿Qué está sonando en Spotify?">
+        <span class="tile-label"><svg><use href="#music"/></svg>Mi música<svg><use href="#corner"/></svg></span>
+        <span class="tile-content">Abrir Spotify</span>
+      </button>
+    </section>
     <section id="chat" class="private">
-      <div class="chatHead"><strong>Conversación</strong>
+      <div class="chatHead"><button id="home"><svg><use href="#back"/></svg>Inicio</button><strong>Conversación</strong>
         <button id="restart"><svg><use href="#add"/></svg>Nueva conversación</button>
       </div>
       <div id="messages" role="log" aria-live="polite"></div>
     </section>
     <section class="console private">
-      <div id="shortcuts">
-        <button data-service="google" data-text="¿Qué tengo en mi agenda hoy?"><svg><use href="#calendar"/></svg>Mi agenda</button>
-        <button data-service="google" data-text="¿Qué correos importantes tengo?"><svg><use href="#mail"/></svg>Mis correos</button>
-        <button data-service="whoop" data-text="¿Cómo amanecí según WHOOP?"><svg><use href="#pulse"/></svg>Mi salud</button>
-        <button data-service="spotify" data-text="Reanuda mi música en Spotify"><svg><use href="#music"/></svg>Mi música</button>
-      </div>
+      <button id="resume" hidden><svg><use href="#bubble"/></svg>Volver al chat</button>
       <form id="command" class="bar">
         <button id="record" type="button" aria-label="Activar micrófono" class="icon"><svg><use href="#mic"/></svg></button>
         <input id="text" placeholder="Escribe a Jarvis…" aria-label="Mensaje" maxlength="3000" autocomplete="off" enterkeyhint="send">
@@ -115,6 +148,21 @@
     <label class="preference"><input type="checkbox" id="preference"> Guardar como preferencia</label>
     <p id="feedback" role="status"></p>
     <div id="facts"></div>
+  </dialog>
+  <dialog id="installDialog" aria-labelledby="installTitle">
+    <div class="chatHead"><img src="/web/apple-touch-icon.png" alt="" width="60" height="60">
+      <button id="closeInstall" class="icon" aria-label="Cerrar instrucciones"><svg><use href="#close"/></svg></button>
+    </div>
+    <h2 id="installTitle">Jarvis en tu pantalla de inicio</h2>
+    <p>En iPhone, abre esta página en Safari.</p>
+    <ol>
+      <li>Toca <strong>Compartir</strong> <svg><use href="#shareIcon"/></svg> en la barra de Safari o en su menú.</li>
+      <li>Selecciona <strong>Agregar a inicio</strong> o <strong>Añadir a pantalla de inicio</strong>.</li>
+      <li>Si aparece <strong>Abrir como app web</strong>, actívalo. Toca <strong>Agregar</strong>.</li>
+    </ol>
+    <p>En Chrome o Edge, busca la opción de instalar Jarvis en el menú del navegador.</p>
+    <button id="nativeInstall" hidden>Instalar en este dispositivo</button>
+    <small>Necesitarás conexión y tu clave personal para entrar.</small>
   </dialog>
   <audio id="audio" playsinline></audio>
 </body>

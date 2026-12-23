@@ -201,120 +201,52 @@ class CalendarService:
             cache_discovery=False
         )
 
-    def eventos_hoy(self):
-        zona = ZoneInfo(
-            "America/Mexico_City"
-        )
+    def agenda(self, fecha_iso=None):
+        """Proyectar sólo las horas y títulos que se pueden mostrar en Jarvis."""
+        zona = ZoneInfo("America/Mexico_City")
+        fecha = datetime.fromisoformat(fecha_iso).date() if fecha_iso else datetime.now(zona).date()
+        resultado = self.obtener_servicio().events().list(
+            calendarId="primary",
+            timeMin=datetime.combine(fecha, time.min, tzinfo=zona).isoformat(),
+            timeMax=datetime.combine(fecha, time.max, tzinfo=zona).isoformat(),
+            maxResults=20,
+            singleEvents=True,
+            orderBy="startTime",
+            fields="items(start,end,summary)",
+        ).execute()
 
-        hoy = datetime.now(
-            zona
-        ).date()
+        def local(campo):
+            valor = campo.get("dateTime")
+            if not valor:
+                return None
+            return datetime.fromisoformat(valor.replace("Z", "+00:00")).astimezone(zona).isoformat()
 
-        return self.eventos_fecha(
-            hoy.isoformat()
-        )
-
-    def eventos_fecha(
-        self,
-        fecha_iso
-    ):
-        service = self.obtener_servicio()
-
-        zona = ZoneInfo(
-            "America/Mexico_City"
-        )
-
-        fecha = datetime.fromisoformat(
-            fecha_iso
-        ).date()
-
-        inicio_dia = datetime.combine(
-            fecha,
-            time.min,
-            tzinfo=zona
-        )
-
-        fin_dia = datetime.combine(
-            fecha,
-            time.max,
-            tzinfo=zona
-        )
-
-        resultado = (
-            service.events()
-            .list(
-                calendarId="primary",
-                timeMin=inicio_dia.isoformat(),
-                timeMax=fin_dia.isoformat(),
-                maxResults=20,
-                singleEvents=True,
-                orderBy="startTime"
-            )
-            .execute()
-        )
-
-        eventos = resultado.get(
-            "items",
-            []
-        )
-
-        if not eventos:
-            if (
-                fecha
-                == datetime.now(zona).date()
-            ):
-                return "No tienes eventos hoy."
-
-            return (
-                "No tienes eventos para "
-                f"{fecha.strftime('%d/%m/%Y')}."
-            )
-
-        respuesta = [
-            "Tus eventos son:"
+        eventos = [
+            {"titulo": evento.get("summary") or "Sin título",
+             "inicio": local(evento.get("start") or {}), "fin": local(evento.get("end") or {})}
+            for evento in resultado.get("items", [])
         ]
+        return {"fecha": fecha.isoformat(), "eventos": eventos}
 
-        for evento in eventos:
-            inicio = evento["start"].get(
-                "dateTime",
-                evento["start"].get("date")
-            )
+    @staticmethod
+    def texto_agenda(agenda):
+        if not agenda["eventos"]:
+            fecha = datetime.fromisoformat(agenda["fecha"]).date()
+            if fecha == datetime.now(ZoneInfo("America/Mexico_City")).date():
+                return "No tienes eventos hoy."
+            return f"No tienes eventos para {fecha.strftime('%d/%m/%Y')}."
+        lineas = ["Tus eventos son:"]
+        for evento in agenda["eventos"]:
+            hora = evento["inicio"][11:16] if evento["inicio"] else "Todo el día"
+            lineas.append(f"- {hora} - {evento['titulo']}")
+        return "\n".join(lineas)
 
-            titulo = evento.get(
-                "summary",
-                "Sin título"
-            )
+    def eventos_hoy(self):
+        return self.texto_agenda(self.agenda())
 
-            if inicio and "T" in inicio:
-                fecha_inicio = (
-                    datetime.fromisoformat(
-                        inicio.replace(
-                            "Z",
-                            "+00:00"
-                        )
-                    )
-                )
+    def eventos_fecha(self, fecha_iso):
+        return self.texto_agenda(self.agenda(fecha_iso))
 
-                fecha_local = (
-                    fecha_inicio.astimezone(
-                        zona
-                    )
-                )
-
-                hora = fecha_local.strftime(
-                    "%H:%M"
-                )
-
-            else:
-                hora = "Todo el día"
-
-            respuesta.append(
-                f"- {hora} - {titulo}"
-            )
-
-        return "\n".join(
-            respuesta
-        )
     def proximo_evento(self):
         service = self.obtener_servicio()
 

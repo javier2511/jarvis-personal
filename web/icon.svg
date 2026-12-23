@@ -1,5 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 52 52">
-  <rect width="52" height="52" rx="12" fill="#071320"/>
-  <path transform="translate(5 4)" d="M4 24V12L21 2l17 10v20L21 42 5 32M14 13h14v15l-7 4-9-5"
-        fill="none" stroke="#77edff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="surface"><stop stop-color="#045079"/><stop offset=".45" stop-color="#083353"/><stop offset="1" stop-color="#030b18"/></radialGradient>
+    <linearGradient id="metal" x1=".1" y1="0" x2=".5" y2="1"><stop stop-color="white"/><stop offset=".5" stop-color="#5ff9ff"/><stop offset="1" stop-color="#3d9ffe"/></linearGradient>
+    <filter id="light" x="-35%" y="-35%" width="170%" height="170%"><feGaussianBlur stdDeviation="9"/></filter>
+    <g id="shape" fill="none" stroke="url(#metal)" stroke-linecap="round" stroke-linejoin="round" stroke-width="17">
+      <path d="M144 266v-77l112-64 112 64v134l-112 64-106-61"/>
+      <path d="M212 206h89v94l-45 26-43-25" stroke-width="21"/>
+    </g>
+  </defs>
+  <path fill="url(#surface)" d="M0 0h512v512H0z"/>
+  <g id="mark">
+    <g fill="none" stroke="#42caff">
+      <circle cx="256" cy="256" r="200" stroke-width="2" opacity=".4"/>
+      <circle cx="256" cy="256" r="185" stroke-dasharray="3 6.079" stroke-width="13" opacity=".65"/>
+      <circle cx="256" cy="256" r="172" stroke-dasharray="160 110.18" stroke-width="5" transform="rotate(18 256 256)" stroke="#8ffaff"/>
+      <circle cx="256" cy="256" r="159" opacity=".6" stroke-width="2"/>
+    </g>
+    <use href="#shape" filter="url(#light)"/>
+    <use href="#shape"/>
+  </g>
 </svg>
