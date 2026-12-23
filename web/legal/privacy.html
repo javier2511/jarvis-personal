@@ -69,6 +69,8 @@ These services may include:
 
 <li>Google Calendar</li>
 
+<li>Gmail (read-only)</li>
+
 <li>Spotify</li>
 
 <li>WHOOP</li>
@@ -90,6 +92,16 @@ requested summaries, may be sent to OpenAI for processing. Connected services
 receive the data necessary to complete your requests. Personal data is not sold.
 
 </p>
+
+<h2>Email and preferences</h2>
+<p>Jarvis sorts email using sender information, subjects and Gmail labels.
+Morning summaries use email counts. If you request a spoken reading, the
+selected text is processed by OpenAI for speech. If you request a reply draft,
+OpenAI receives the selected sender, subject, message text and your request.
+The draft is shown for review. Jarvis cannot send or modify Gmail messages.</p>
+<p>Personal preferences are stored with memories until you remove or replace
+them. The web app keeps the identifiers of the latest list in the current
+session. Message bodies and draft text are excluded from chat history.</p>
 
 <h2>Security</h2>
 

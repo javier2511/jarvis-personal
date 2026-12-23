@@ -1,6 +1,6 @@
-# Jarvis personal · versión 3
+# Jarvis personal · versión 3.1
 
-Rama local de desarrollo para Javier, basada en `583a911`. La página está en `/web/`. La ruta `/` responde con el estado de la API.
+La página está en `/web/`. La ruta `/` responde con el estado de la API.
 
 ## Antes de publicar
 
@@ -21,11 +21,24 @@ El asistente conserva hasta ocho intercambios recientes por sesión en la memori
 
 Los mensajes, el contexto y los recuerdos seleccionados pueden enviarse a OpenAI. Los resúmenes pueden incluir datos de tus servicios conectados. El audio también se procesa con OpenAI. El modo silencioso desactiva la voz de respuesta y deja Spotify pendiente de un toque explícito al terminar una rutina. Para abrir Maps toca el enlace de la respuesta. En Atajos envía el `accion_id` recibido a `POST /accion-despues` como JSON tras leer el resumen, solo cuando exista. El identificador dura cinco minutos y se usa una vez.
 
+## Preferencias de la versión 3.1
+
+En **Memoria** puedes ajustar el tono de las conversaciones y el resumen matutino, cambiar el filtro de LinkedIn y revisar o borrar cada regla. También puedes guardar preferencias por voz o por escrito. Prueba estas frases.
+
+- «Usa un tono ingenioso», «Prefiero respuestas breves» o «¿Qué preferencias tengo?».
+- «Cuando esté manejando, dame respuestas cortas». Se aplica al iniciar el modo de conducción desde CarPlay. «Ya no estoy manejando» desactiva el modo durante esa sesión.
+- «Los viernes prefiero escuchar rock». «Pon mi música favorita» usa el gusto del día de la semana en hora de Ciudad de México o, en su defecto, el general.
+- «Ignora los correos de avisos@example.com», «Prioriza los correos de Ana Pérez» o «Vuelve a mostrar los correos de avisos@example.com».
+
+Una nueva regla para el mismo ajuste sustituye a la anterior. Los gustos generales sirven de contexto para las respuestas. Las reglas de correo se aplican a los mensajes recuperados y pueden usar nombres, direcciones o dominios. Una dirección completa ayuda a distinguir a personas con el mismo nombre.
+
 ## Lectura de correos
 
 Jarvis omite los avisos de LinkedIn en las consultas habituales. Para consultarlos, pide «¿Qué correos me llegaron de LinkedIn?». Este filtro solo afecta a lo que presenta Jarvis y deja intactos los mensajes en Gmail.
 
-Los listados de Gmail muestran asunto, remitente y vista previa. **Ver mensaje** permite leer el texto adicional disponible sin abrir imágenes ni archivos adjuntos. En voz se escuchan solo los asuntos, en el mismo orden. Para que un Atajo de iPhone use la misma lectura, selecciona `texto_voz` al dictar la respuesta de `/comando` o `/audio`. Usa `resultado` para mostrarla en pantalla.
+Los listados de Gmail muestran asunto, remitente y vista previa. **Ver mensaje** permite leer el texto adicional disponible sin abrir imágenes ni archivos adjuntos. Se ordenan localmente por urgencia, prioridad del remitente y etiquetas de Gmail. Los asuntos urgentes e importantes se leen en orden. Los informativos solo aparecen en pantalla. Las reglas dependen del asunto, nombre, dirección y etiquetas de cada mensaje y pueden equivocarse. El resumen matutino usa solo conteos de hasta ocho correos recientes sin leer de las últimas 24 horas. Para que un Atajo de iPhone use la misma lectura, selecciona `texto_voz` al dictar la respuesta de `/comando` o `/audio`. Usa `resultado` para mostrarla en pantalla.
+
+«Léeme completo el segundo» recupera el mensaje en la posición indicada de la última lista. «Prepara una respuesta para el primero» genera un borrador para copiar y revisar en pantalla. Gmail sigue en modo de solo lectura. Se envían a OpenAI el texto solicitado para la síntesis de voz o, para el borrador, el remitente, asunto, hasta 16 000 caracteres de ese correo y tu petición. El historial web excluye los cuerpos y borradores. Los identificadores de la lista son temporales y se descartan al borrar la conversación, salir o caducar la sesión.
 
 ## Comprobaciones
 

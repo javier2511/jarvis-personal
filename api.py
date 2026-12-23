@@ -7,7 +7,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Dict
 
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from starlette.background import BackgroundTask
 from fastapi.staticfiles import StaticFiles
@@ -29,7 +29,7 @@ from services.routine_service import RoutineService
 # APLICACIÓN Y SERVICIOS
 # -----------------------------------------------------------------------------
 
-app = FastAPI(title="Jarvis API", version="3.0")
+app = FastAPI(title="Jarvis API", version="3.1")
 app.middleware("http")(personal.acceso_privado)
 app.include_router(personal.router)
 
@@ -75,21 +75,28 @@ def _preparar_respuesta(
             "La acción terminó, pero no recibí una respuesta para mostrar."
         )
 
-    session.recordar_turno(texto_usuario, texto_respuesta)
+    historial = texto_respuesta
+    if isinstance(resultado_crudo, dict):
+        if resultado_crudo.get("correos"):
+            historial = resultado_crudo["correos"]["encabezado"]
+        elif resultado_crudo.get("privado"):
+            historial = "Borrador preparado en pantalla." if "borrador" in resultado_crudo else "Correo mostrado en pantalla."
+    session.recordar_turno(texto_usuario, historial)
     posteriores = [a for a in acciones if a.get("modulo") == "spotify"]
     accion_id = session.preparar_accion(texto_respuesta, posteriores)
 
     respuesta = {
         "usuario": texto_usuario,
         "resultado": texto_respuesta,
-        "texto_voz": texto_voz or texto_respuesta,
+        "texto_voz": texto_voz,
         "acciones": acciones,
         "accion_id": accion_id,
         "estado": jarvis.estado,
     }
-    # El detalle completo sólo se envía a la pantalla, fuera del historial y de la voz.
-    if isinstance(resultado_crudo, dict) and "correos" in resultado_crudo:
-        respuesta["correos"] = resultado_crudo["correos"]
+    if isinstance(resultado_crudo, dict):
+        for campo in ("correos", "borrador", "lectura"):
+            if campo in resultado_crudo:
+                respuesta[campo] = resultado_crudo[campo]
     return respuesta
 
 
@@ -99,6 +106,7 @@ def _preparar_respuesta(
 
 
 class Comando(BaseModel):
+    lista_id: str | None = Field(default=None, max_length=64)
     texto: str = Field(min_length=1, max_length=12000)
 
 
@@ -119,7 +127,7 @@ def home() -> Dict[str, str]:
 
 @app.post("/comando")
 def ejecutar_comando(comando: Comando) -> Dict[str, Any]:
-    resultado_crudo = jarvis.procesar_comando(comando.texto)
+    resultado_crudo = jarvis.procesar_comando(comando.texto, comando.lista_id)
     return _preparar_respuesta(comando.texto, resultado_crudo)
 
 
@@ -159,7 +167,7 @@ def generar_voz(comando: Comando):
 
 
 @app.post("/audio")
-def procesar_audio(audio: UploadFile = File(...)) -> Dict[str, Any]:
+def procesar_audio(audio: UploadFile = File(...), lista_id: str | None = Form(None, max_length=64)) -> Dict[str, Any]:
     extension = Path(audio.filename or "").suffix
 
     if extension.lower() not in {".wav", ".webm", ".m4a", ".mp4", ".ogg", ".mp3", ".mpeg", ".flac"}:
@@ -204,7 +212,7 @@ def procesar_audio(audio: UploadFile = File(...)) -> Dict[str, Any]:
                 detail="No se pudo obtener texto del audio.",
             )
 
-        resultado_crudo = jarvis.procesar_comando(texto_usuario)
+        resultado_crudo = jarvis.procesar_comando(texto_usuario, lista_id)
         return _preparar_respuesta(texto_usuario, resultado_crudo)
 
     finally:
@@ -235,6 +243,7 @@ def car_mode_start() -> Dict[str, Any]:
     debe ejecutar después (Spotify en iPhone).
     """
     resultado_crudo = routine_service.modo_conduccion()
+    session.usar_conduccion(True)
     return _preparar_respuesta(
         "Activar modo conducción",
         resultado_crudo,

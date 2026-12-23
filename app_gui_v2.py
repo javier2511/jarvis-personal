@@ -163,7 +163,8 @@ def procesar_comando(texto_usuario):
         actualizar_info()
 
         set_estado("hablando")
-        jarvis.hablar(texto_voz)
+        if texto_voz:
+            jarvis.hablar(texto_voz)
 
         set_estado("en_espera")
 

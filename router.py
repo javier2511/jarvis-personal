@@ -1,4 +1,6 @@
+import session
 from session import actualizar_estado
+from services.preference_service import ejecutar_preferencia
 from system import abrir_programa
 
 from services.calendar_service import CalendarService
@@ -354,7 +356,18 @@ def ejecutar_whoop(accion, parametros):
 
     return f"No conozco la acción de WHOOP: {accion}"
 
+def ejecutar_preferencias(accion, parametros):
+    if accion == "salir_conduccion":
+        session.usar_conduccion(False)
+        return "Modo conducción desactivado."
+    return ejecutar_preferencia(memory, accion, parametros)
+
+
 def ejecutar_gmail(accion, parametros):
+    if accion in {"leer", "borrador"}:
+        return gmail.seleccionar(accion, **parametros)
+
+    session.guardar_lista()
     if accion == "correos_hoy":
         return gmail.correos_hoy()
 
@@ -418,6 +431,7 @@ def ejecutar_interpretacion(interpretacion):
         "maps": ejecutar_maps,
         "whoop": ejecutar_whoop,
         "gmail": ejecutar_gmail,
+        "preferencias": ejecutar_preferencias,
     }
 
     ejecutor = ejecutores.get(modulo)

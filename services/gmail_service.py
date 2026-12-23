@@ -2,10 +2,8 @@ from __future__ import annotations
 
 import base64
 import os
-import re
 from datetime import datetime, timedelta
 from email.header import decode_header, make_header
-from email.utils import parseaddr
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Dict, List
@@ -15,11 +13,13 @@ from google.auth.transport.requests import Request as GoogleRequest
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 
+import session
 from services.calendar_service import SCOPES
+from services.mail_priority import DOMINIOS_LINKEDIN, ORDEN, Prioridades
+from services.memory_service import MemoryService
 
 
 MEXICO_TZ = ZoneInfo("America/Mexico_City")
-DOMINIOS_LINKEDIN = ("linkedin.com", "linkedinmail.com")
 
 
 class _TextoHTML(HTMLParser):
@@ -232,26 +232,24 @@ class GmailService:
             ),
         }
 
-    @staticmethod
-    def _es_de_linkedin(remitente: str) -> bool:
-        _, direccion = parseaddr(remitente)
-        dominio = direccion.rpartition("@")[2].casefold().rstrip(".")
-        return any(
-            dominio == base or dominio.endswith("." + base)
-            for base in DOMINIOS_LINKEDIN
-        )
-
     def _buscar(
         self,
         query: str,
         limite: int = 8,
+        *,
+        consulta: str = "",
+        encabezados: bool = False,
     ) -> List[Dict[str, Any]]:
         service = self.obtener_servicio()
         limite = max(1, min(int(limite), 20))
-        omitir_linkedin = not re.search(r"\blinkedin(?:mail)?\b", query, re.I)
-        if omitir_linkedin:
+        reglas = Prioridades(MemoryService().reglas(), consulta)
+        if reglas.excluir_linkedin():
             # Filtrar antes de aplicar el límite para dejar sitio a otros correos.
             query += "".join(f" -from:{dominio}" for dominio in DOMINIOS_LINKEDIN)
+        elif not consulta:
+            # Respetar el interruptor aunque Gmail haya clasificado LinkedIn como red social.
+            excepciones = " ".join(f"from:{dominio}" for dominio in DOMINIOS_LINKEDIN)
+            query = query.replace("-category:social", "{-category:social " + excepciones + "}")
 
         mensajes = []
         pagina = None
@@ -263,10 +261,21 @@ class GmailService:
             for item in resultado.get("messages", []):
                 if not item.get("id"):
                     continue
-                mensaje = self._obtener_mensaje(item["id"])
-                if omitir_linkedin and self._es_de_linkedin(mensaje.get("remitente", "")):
+                if encabezados:
+                    datos = service.users().messages().get(
+                        userId="me", id=item["id"], format="metadata",
+                        metadataHeaders=["From", "Subject"],
+                    ).execute()
+                    headers = self._headers_a_dict(datos.get("payload") or {})
+                    mensaje = {"asunto": self._decode_header(headers.get("subject")),
+                               "remitente": self._decode_header(headers.get("from")),
+                               "labels": datos.get("labelIds", [])}
+                else:
+                    mensaje = self._obtener_mensaje(item["id"]).copy()
+                prioridad = reglas.clasificar(mensaje)
+                if not prioridad:
                     continue
-                mensajes.append(mensaje)
+                mensajes.append({**mensaje, "id": item["id"], "prioridad": prioridad})
                 if len(mensajes) == limite:
                     return mensajes
             pagina = resultado.get("nextPageToken")
@@ -282,6 +291,10 @@ class GmailService:
         if not mensajes:
             return "No encontré correos que coincidan."
 
+        mensajes = sorted(mensajes, key=lambda m: (
+            ORDEN[m.get("prioridad", "importante")], not m.get("priorizado")
+        ))
+        lista_id = session.guardar_lista(m.get("id") for m in mensajes)
         lineas = [encabezado]
         correos = []
         for mensaje in mensajes:
@@ -293,6 +306,7 @@ class GmailService:
             linea = f"De {remitente}: {asunto}"
             lineas.append(f"{linea}. {resumen}" if resumen else linea)
             correos.append({
+                "prioridad": mensaje.get("prioridad", "importante"),
                 "asunto": asunto,
                 "remitente": remitente,
                 "resumen": resumen,
@@ -302,8 +316,8 @@ class GmailService:
         # Construir la lectura desde los encabezados, sin analizar el texto visible.
         return {
             "texto": "\n".join(lineas),
-            "texto_voz": "\n".join(correo["asunto"] for correo in correos),
-            "correos": {"encabezado": encabezado, "mensajes": correos},
+            "texto_voz": "\n".join(c["asunto"] for c in correos if c["prioridad"] != "informativo"),
+            "correos": {"encabezado": encabezado, "mensajes": correos, "lista_id": lista_id},
         }
 
     def correos_hoy(self, limite: int = 8) -> dict[str, Any] | str:
@@ -366,7 +380,7 @@ class GmailService:
 
         mensajes = self._buscar(
             consulta,
-            limite=limite,
+            limite=limite, consulta=consulta,
         )
 
         if not mensajes:
@@ -391,13 +405,13 @@ class GmailService:
 
         mensajes = self._buscar(
             f"from:({remitente}) newer_than:90d",
-            limite=limite,
+            limite=limite, consulta=remitente,
         )
 
         if not mensajes:
             mensajes = self._buscar(
                 f'"{remitente}" newer_than:90d',
-                limite=limite,
+                limite=limite, consulta=remitente,
             )
 
         if not mensajes:
@@ -423,3 +437,46 @@ class GmailService:
             mensajes,
             f"Tus últimos {len(mensajes)} correos relevantes son:",
         )
+
+    def resumen_matutino(self):
+        mensajes = self._buscar(
+            "in:inbox is:unread newer_than:1d -category:promotions -category:social",
+            limite=8, encabezados=True,
+        )
+        if not mensajes:
+            return None
+        return {
+            "revisados": len(mensajes),
+            "urgentes": sum(m["prioridad"] == "urgente" for m in mensajes),
+            "importantes": sum(m["prioridad"] == "importante" for m in mensajes),
+        }
+
+    def seleccionar(self, accion, numero, lista_id=None, indicacion=""):
+        identificador = session.correo_por_numero(numero, lista_id)
+        if not identificador:
+            return "No ubico ese número en la lista actual. Pídeme tus correos de nuevo."
+        try:
+            mensaje = self._obtener_mensaje(identificador)
+        except Exception:
+            return "No pude recuperar ese correo. Actualiza la lista e inténtalo otra vez."
+        cuerpo = (mensaje.get("cuerpo") or "").strip()
+        if not cuerpo:
+            return "Ese correo no tiene texto disponible para leer o preparar una respuesta."
+        if accion == "leer":
+            return {
+                "texto": f'Correo {numero} · {mensaje["asunto"]}\n\n{cuerpo}',
+                "texto_voz": cuerpo,
+                "lectura": True,
+                "privado": True,
+            }
+
+        from brain import preparar_borrador
+        borrador = preparar_borrador(mensaje, indicacion)
+        if not borrador:
+            return "No pude preparar el borrador. Inténtalo otra vez."
+        return {
+            "texto": f'Borrador para el correo {numero} · {mensaje["asunto"]}\n\n{borrador}',
+            "texto_voz": "Te dejé el borrador en pantalla. No se ha enviado.",
+            "borrador": borrador,
+            "privado": True,
+        }

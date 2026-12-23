@@ -11,6 +11,9 @@ def cargar_historial():
         return []
 
 def guardar_evento(usuario, interpretacion, resultado, error=None):
+    # Los listados, cuerpos y borradores de Gmail tampoco van al historial de PC.
+    if interpretacion.get("modulo") == "gmail":
+        return
     historial = cargar_historial()
 
     evento = {

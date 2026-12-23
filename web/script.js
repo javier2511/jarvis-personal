@@ -7,6 +7,7 @@ let name = '';
 let muted = localStorage.getItem('jarvis-silencio') === '1';
 let recorder, timer, cancelSpeech, idleTimer;
 let state = 'idle';
+let currentList = 'sin-lista';
 
 function setState(next) {
   state = body.dataset.state = next;
@@ -20,7 +21,7 @@ function setState(next) {
     $(id).disabled = !['idle','listening','speaking'].includes(next) || !name;
     $(id).setAttribute('aria-label', labels[next]);
   }
-  document.querySelectorAll('#shortcuts button, #command .send, #memory, #restart, #logout')
+  document.querySelectorAll('#shortcuts button, #command .send, #memory, #restart, #logout, .mail-actions button')
     .forEach(button => button.disabled = next !== 'idle');
 }
 
@@ -37,6 +38,7 @@ function clock() {
 }
 
 function resetView() {
+  currentList = 'sin-lista';
   messages.replaceChildren();
   body.classList.remove('chat');
   $('text').value = '';
@@ -74,6 +76,10 @@ async function api(url, method='GET', data) {
   if (response.status === 401) {
     lock();
     throw new Error(url === '/acceso' ? 'Clave incorrecta.' : 'Inicia sesión para continuar.');
+  }
+  if (response.status === 422 && url === '/memoria') {
+    const error = await response.json();
+    if (typeof error.detail === 'string') throw new Error(error.detail);
   }
   if (!response.ok) throw new Error('No se pudo completar la solicitud. Inténtalo de nuevo.');
   clearTimeout(idleTimer);
@@ -154,13 +160,25 @@ $('volume').onclick = () => {
 };
 
 async function speak(text) {
-  setState('loading');
-  const blob = await api('/voz','POST',{texto:text});
-  if (muted) return false;
-  return playVoice(blob);
+  // El sintetizador limita cada petición. Mantener el orden y parar al interrumpir.
+  text = text.trim();
+  while (text && !muted) {
+    let end = Math.min(text.length, 2400);
+    if (end < text.length) {
+      const part = text.slice(0, end);
+      const boundary = Math.max(part.lastIndexOf('. '), part.lastIndexOf('\n'));
+      const space = part.lastIndexOf(' ');
+      end = boundary > 1000 ? boundary + 1 : space > 1000 ? space : end;
+    }
+    setState('loading');
+    const blob = await api('/voz','POST',{texto:text.slice(0,end)});
+    text = text.slice(end).trim();
+    if (muted || !await playVoice(blob, text)) return false;
+  }
+  return !muted;
 }
 
-async function playVoice(blob) {
+async function playVoice(blob, rest='') {
   const url = URL.createObjectURL(blob);
   try {
     setState('speaking');
@@ -180,7 +198,7 @@ async function playVoice(blob) {
     play.onclick = async () => {
       if (state !== 'idle') return;
       play.remove();
-      try { await playVoice(blob); }
+      try { if (await playVoice(blob, rest) && rest) await speak(rest); }
       catch { $('notice').textContent = 'No pude reproducir el audio.'; }
       finally { setState('idle'); }
     };
@@ -194,18 +212,24 @@ async function playVoice(blob) {
   }
 }
 
-function showEmails({encabezado, mensajes}) {
+function showEmails({encabezado, mensajes, lista_id}) {
+  currentList = lista_id || 'sin-lista';
+  messages.querySelectorAll('.mail-actions').forEach(row => row.remove());
   const reply = message(encabezado);
   reply.classList.add('mail-list');
-  for (const mail of mensajes) {
+  for (const [index, mail] of mensajes.entries()) {
     const item = document.createElement('section');
+    const priority = document.createElement('span');
+    priority.className = 'mail-priority';
+    priority.dataset.priority = mail.prioridad;
+    priority.textContent = String(index+1).padStart(2,'0') + '  ·  ' + (mail.prioridad || 'importante');
     const subject = document.createElement('strong');
     subject.textContent = mail.asunto;
     const sender = document.createElement('small');
     sender.textContent = mail.remitente;
     const preview = document.createElement('p');
     preview.textContent = mail.resumen;
-    item.append(subject, sender, preview);
+    item.append(priority, subject, sender, preview);
     if (mail.detalle && mail.detalle !== mail.resumen) {
       const details = document.createElement('details');
       const toggle = document.createElement('summary');
@@ -219,6 +243,20 @@ function showEmails({encabezado, mensajes}) {
       };
       item.append(details);
     }
+    if (lista_id && mail.detalle) {
+      const actions = document.createElement('div');
+      actions.className = 'mail-actions';
+      for (const [label, command] of [['Leer completo','Léeme el correo '],['Preparar respuesta','Prepara una respuesta para el correo ']]) {
+        const button = document.createElement('button');
+        button.textContent = label;
+        button.disabled = state !== 'idle';
+        button.onclick = () => {
+          if (state === 'idle' && currentList === lista_id) run(command + (index+1));
+        };
+        actions.append(button);
+      }
+      item.append(actions);
+    }
     reply.append(item);
   }
   reply.scrollIntoView({block:'start'});
@@ -229,12 +267,33 @@ async function run(text, recording) {
   $('notice').textContent = '';
   setState('thinking');
   if (text) message(text,true);
-  let emailList = false;
+  let keepPosition = false;
   try {
-    const data = recording ? await api('/audio','POST',recording) : await api('/comando','POST',{texto:text});
+    if (recording) recording.set('lista_id', currentList);
+    const data = recording ? await api('/audio','POST',recording) : await api('/comando','POST',{texto:text,lista_id:currentList});
     if (!text) message(data.usuario,true);
-    emailList = Boolean(data.correos?.mensajes?.length);
+    const emailList = Boolean(data.correos?.mensajes?.length);
+    keepPosition = emailList;
     const reply = emailList ? showEmails(data.correos) : message(data.resultado);
+    if (data.borrador || data.lectura) {
+      reply.scrollIntoView({block:'start'});
+      keepPosition = true;
+    }
+    if (data.borrador) {
+      const copy = document.createElement('button');
+      copy.className = 'play';
+      copy.textContent = 'Copiar borrador';
+      copy.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(data.borrador);
+          copy.textContent = 'Copiado';
+        } catch { copy.textContent = 'Selecciona el texto para copiar'; }
+      };
+      const status = document.createElement('small');
+      status.className = 'draft-status';
+      status.textContent = 'Solo en pantalla · Sin enviar';
+      reply.append(status, copy);
+    }
     const spoken = data.texto_voz ?? data.resultado;
     for (const action of data.acciones || []) {
       if (action.tipo !== 'abrir_url') continue;
@@ -264,11 +323,11 @@ async function run(text, recording) {
       reply.append(button);
       // El modo silencioso y las interrupciones no deben iniciar música.
       try {
-        if (!muted && await speak(spoken)) await button.onclick();
+        if (!muted && spoken && await speak(spoken)) await button.onclick();
       } finally {
         button.hidden = false;
       }
-    } else if (!muted) {
+    } else if (!muted && spoken) {
       await speak(spoken);
     }
   } catch(e) {
@@ -278,7 +337,7 @@ async function run(text, recording) {
       } else message(e.message);
     }
   } finally {
-    if (!emailList) messages.scrollTop = messages.scrollHeight;
+    if (!keepPosition) messages.scrollTop = messages.scrollHeight;
     setState('idle');
   }
 }
@@ -361,8 +420,41 @@ async function microphone() {
 }
 for (const id of ['reactor','voice','record']) $(id).onclick = microphone;
 
+const toneHints = {
+  sobrio: 'Directo y preciso, sin bromas.',
+  equilibrado: 'Cercano y tranquilo, con un toque de humor.',
+  ingenioso: 'Humor sutil cuando la situación lo permite.'
+};
+const settings = document.querySelectorAll('#tones button, #linkedin');
+
+async function saveSetting(contenido) {
+  settings.forEach(button => button.disabled = true);
+  try {
+    const item = await api('/memoria','POST',{contenido,preferencia:true});
+    await listMemory();
+    $('feedback').textContent = item.duplicado ? 'Ya lo recordaba.' : 'Preferencia guardada.';
+  } catch(e) { $('feedback').textContent = e.message; }
+  finally { settings.forEach(button => button.disabled = false); }
+}
+
+for (const button of $('tones').querySelectorAll('button')) {
+  button.onclick = () => saveSetting('Tono ' + button.dataset.tone);
+}
+$('linkedin').onclick = () => saveSetting(
+  $('linkedin').getAttribute('aria-checked') === 'true'
+    ? 'Ignora los correos de LinkedIn' : 'Vuelve a mostrar los correos de LinkedIn'
+);
+
 async function listMemory() {
   const facts = await api('/memoria');
+  const tone = facts.find(f => f.regla?.tipo === 'tono')?.regla.valor || 'equilibrado';
+  $('toneHint').textContent = toneHints[tone];
+  for (const button of $('tones').querySelectorAll('button')) {
+    button.setAttribute('aria-pressed',String(button.dataset.tone === tone));
+  }
+  const linkedin = facts.find(f => f.regla?.objetivo === 'linkedin')?.regla.valor || 'ignorar';
+  $('linkedin').setAttribute('aria-checked',String(linkedin !== 'ignorar'));
+  $('linkedin').textContent = {ignorar:'Omitido', mostrar:'Incluido', priorizar:'Prioritario'}[linkedin];
   $('facts').replaceChildren();
   if (!facts.length) $('facts').textContent = 'Aún no hay recuerdos guardados.';
   for (const item of facts) {
@@ -371,7 +463,7 @@ async function listMemory() {
     const content = document.createElement('span');
     if (item.categoria === 'preferencias') {
       const tag = document.createElement('small');
-      tag.textContent = 'Preferencia';
+      tag.textContent = item.regla?.tipo === 'correo' ? 'Regla de correo' : 'Preferencia';
       content.append(tag);
     }
     content.append(document.createTextNode(item.contenido));
@@ -395,9 +487,11 @@ async function listMemory() {
 $('memory').onclick = async () => {
   $('feedback').textContent = '';
   $('facts').textContent = 'Cargando…';
+  settings.forEach(button => button.disabled = true);
   $('drawer').showModal();
   try { await listMemory(); }
   catch(e) { $('facts').textContent = e.message; }
+  finally { settings.forEach(button => button.disabled = false); }
 };
 $('dismiss').onclick = () => $('drawer').close();
 $('remember').onsubmit = async event => {

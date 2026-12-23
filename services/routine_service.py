@@ -35,6 +35,7 @@ from services.weather_service import WeatherService
 from services.whoop_service import WhoopService
 from services.memory_service import MemoryService
 from services.car_mode_service import CarModeService
+from services.gmail_service import GmailService
 
 
 logger = logging.getLogger(__name__)
@@ -57,6 +58,7 @@ class RoutineService:
         self.memory = MemoryService()
         self.whoop = WhoopService()
         self.car_mode = CarModeService()
+        self.gmail = GmailService()
 
         self.city = os.getenv(
             "JARVIS_CITY",
@@ -201,7 +203,6 @@ class RoutineService:
         Las claves pueden crecer después con:
 
         - sports
-        - gmail
         - work
         - memory
         """
@@ -212,6 +213,11 @@ class RoutineService:
         noticias = self._consultar_noticias()
         memoria = self.memory.contexto_para_briefing()
         whoop = self._consultar_whoop()
+        try:
+            correo = self.gmail.resumen_matutino()
+        except Exception as error:
+            logger.warning("No se pudo resumir Gmail (%s).", type(error).__name__)
+            correo = None
 
         datos: Dict[str, Any] = {
             "calendar": calendario,
@@ -220,6 +226,7 @@ class RoutineService:
             "news": noticias,
             "memory": memoria,
             "whoop": whoop,
+            "gmail": correo,
         }
 
         return {
@@ -281,7 +288,9 @@ class RoutineService:
         """
 
         logger.info("Iniciando modo conducción.")
-        return self.car_mode.iniciar()
+        breve = any(r["tipo"] == "conduccion" and r["valor"] == "breve"
+                    for r in self.memory.reglas())
+        return self.car_mode.iniciar(breve=breve)
 
     # ------------------------------------------------------------------
     # UTILIDADES

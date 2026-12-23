@@ -134,6 +134,31 @@ class MemoryService:
 
         return {**recuerdo, "duplicado": False}
 
+    @sincronizado
+    def guardar_regla(self, regla, contenido):
+        """Una sola versión activa por ajuste o remitente, sin reescribir otras notas."""
+        recuerdos = self._leer()
+        ahora = self._ahora()
+        for item in recuerdos:
+            previa = item.get("regla", {})
+            if (previa.get("tipo"), previa.get("objetivo")) == (
+                regla["tipo"], regla.get("objetivo")
+            ):
+                if previa == regla:
+                    return {**item, "duplicado": True}
+                break
+        else:
+            item = {"id": str(uuid.uuid4()), "creado_en": ahora}
+            recuerdos.append(item)
+
+        item.update(contenido=contenido, categoria="preferencias", importancia=4,
+                    etiquetas=[], regla=regla, actualizado_en=ahora)
+        self._escribir(recuerdos)
+        return {**item, "duplicado": False}
+
+    def reglas(self):
+        return [r["regla"] for r in self._leer() if r.get("regla")]
+
     def listar(self, categoria=None, limite=None):
         recuerdos = self._leer()
 
@@ -292,9 +317,14 @@ class MemoryService:
             )
         )
 
-        # Las preferencias explícitas pueden ser útiles aun sin coincidencia literal.
+        # El filtro de remitentes se aplica localmente. El modelo sólo necesita gustos y estilo.
+        def relevante(item):
+            return item.get("regla", {}).get("tipo") in (None, "extension")
+
+        recuerdos = [r for r in recuerdos if relevante(r)]
         if consulta:
-            for item in self.listar(categoria="preferencias", limite=3):
+            preferencias = [r for r in self.listar(categoria="preferencias") if relevante(r)]
+            for item in preferencias[:3]:
                 if item not in recuerdos and len(recuerdos) < self.max_contexto:
                     recuerdos.append(item)
 

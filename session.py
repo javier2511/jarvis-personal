@@ -14,6 +14,9 @@ class Conversacion:
     ultimo_modulo: str | None = None
     ultima_accion: str | None = None
     pendientes: dict = field(default_factory=dict)
+    correos: tuple = ()
+    lista_id: str = ""
+    conduciendo: bool = False
 
 
 _sesiones = {}
@@ -57,6 +60,9 @@ def limpiar(todas=False):
         for sesion in list(_sesiones.values()) if todas else [_sesion()]:
             sesion.turnos.clear()
             sesion.pendientes.clear()
+            sesion.correos = ()
+            sesion.lista_id = ""
+            sesion.conduciendo = False
             sesion.ultimo_modulo = sesion.ultima_accion = None
 
 
@@ -82,6 +88,7 @@ def obtener_contexto():
             "ultimo_modulo": sesion.ultimo_modulo,
             "ultima_accion": sesion.ultima_accion,
             "turnos": list(sesion.turnos),
+            "conduciendo": sesion.conduciendo,
         }
 
 
@@ -105,3 +112,27 @@ def consumir_accion(clave, texto):
             clave = next((k for k, v in reversed(pendientes.items()) if v[1] == texto), None)
         dato = pendientes.pop(clave, None)
         return dato[2] if dato and time.monotonic() - dato[0] < 300 else []
+
+
+def usar_conduccion(activo):
+    with _lock:
+        _sesion().conduciendo = activo
+
+
+def guardar_lista(ids=()):
+    """Sólo IDs en orden visual, nunca los cuerpos del correo."""
+    with _lock:
+        sesion = _sesion()
+        sesion.correos = tuple(ids)
+        sesion.lista_id = secrets.token_urlsafe(16) if sesion.correos else ""
+        return sesion.lista_id
+
+
+def correo_por_numero(numero, lista_id=None):
+    with _lock:
+        sesion = _sesion()
+        if lista_id is not None and lista_id != sesion.lista_id:
+            return None
+        if type(numero) is not int or not 1 <= numero <= len(sesion.correos):
+            return None
+        return sesion.correos[numero - 1]

@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 import session
 from services.memory_service import MemoryService
+from services.preference_service import guardar_ajuste, orden_personal
 
 load_dotenv()
 router = APIRouter()
@@ -103,6 +104,13 @@ def listar():
 def guardar(datos: Recuerdo):
     if not datos.contenido.strip():
         raise HTTPException(422, "Escribe un recuerdo.")
+    if datos.preferencia:
+        orden = orden_personal(datos.contenido)
+        if orden and orden["accion"] == "ajustar":
+            try:
+                return guardar_ajuste(memoria, orden["parametros"])
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from exc
     return memoria.guardar(datos.contenido, categoria="preferencias" if datos.preferencia else "personal")
 
 

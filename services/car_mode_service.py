@@ -73,11 +73,13 @@ class CarModeService:
 
         return ", ".join(partes[:-1]) + " y " + partes[-1]
 
-    def iniciar(self) -> Dict[str, Any]:
-        whoop = self._whoop_resumen()
+    def iniciar(self, breve=False) -> Dict[str, Any]:
+        whoop = None if breve else self._whoop_resumen()
         resumen = self._texto_whoop(whoop)
 
-        if resumen:
+        if breve:
+            texto = "¿A dónde vamos, Javier?"
+        elif resumen:
             texto = (
                 f"Modo conducción activado. {resumen}. "
                 "¿A dónde quieres ir?"

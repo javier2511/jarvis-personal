@@ -1,11 +1,13 @@
 import customtkinter as ctk
 import threading
 
-from brain import interpretar_comando
+from services.ai_service import AIService
 from router import ejecutar_interpretacion
 from jarvis import Jarvis
 from history import guardar_evento
 from voice import escuchar, hablar
+
+ai = AIService()
 
 ctk.set_appearance_mode("dark")
 ctk.set_default_color_theme("blue")
@@ -38,7 +40,7 @@ def procesar_comando(texto_usuario):
     try:
         status_label.configure(text="Estado: Pensando...")
 
-        interpretacion = interpretar_comando(texto_usuario)
+        interpretacion = ai.interpretar(texto_usuario)
         resultado, texto_voz, _ = Jarvis.separar_respuesta(
             ejecutar_interpretacion(interpretacion)
         )
@@ -51,7 +53,8 @@ def procesar_comando(texto_usuario):
 
         escribir_respuesta(resultado)
         status_label.configure(text="Estado: Respondiendo...")
-        hablar(texto_voz)
+        if texto_voz:
+            hablar(texto_voz)
 
         status_label.configure(text="Estado: En espera")
 

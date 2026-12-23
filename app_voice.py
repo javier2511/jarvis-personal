@@ -1,8 +1,10 @@
-from brain import interpretar_comando
+from services.ai_service import AIService
 from router import ejecutar_interpretacion
 from jarvis import Jarvis
 from history import guardar_evento
 from voice import escuchar, hablar
+
+ai = AIService()
 
 print("Jarvis por voz iniciado")
 hablar("Jarvis iniciado")
@@ -33,7 +35,7 @@ while True:
         break
 
     try:
-        interpretacion = interpretar_comando(texto_usuario)
+        interpretacion = ai.interpretar(texto_usuario)
         resultado, texto_voz, _ = Jarvis.separar_respuesta(
             ejecutar_interpretacion(interpretacion)
         )
@@ -45,7 +47,8 @@ while True:
         )
 
         print(f"Jarvis: {resultado}")
-        hablar(texto_voz)
+        if texto_voz:
+            hablar(texto_voz)
 
     except Exception as error:
         guardar_evento(

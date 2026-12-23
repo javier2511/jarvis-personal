@@ -10,7 +10,7 @@ from services.voice_service import VoiceService
 class Jarvis:
     def __init__(self):
         self.nombre = "Jarvis"
-        self.version = "3.0"
+        self.version = "3.1"
         self.estado = "en_espera"
 
         self.voice = VoiceService()
@@ -39,9 +39,11 @@ class Jarvis:
         self.cambiar_estado("ejecutando")
         return self.actions.ejecutar(interpretacion)
 
-    def procesar_comando(self, texto_usuario):
+    def procesar_comando(self, texto_usuario, lista_id=None):
         try:
             interpretacion = self.interpretar(texto_usuario)
+            if interpretacion.get("modulo") == "gmail" and interpretacion.get("accion") in {"leer", "borrador"}:
+                interpretacion["parametros"]["lista_id"] = lista_id
             resultado = self.ejecutar(interpretacion)
             self.cambiar_estado("en_espera")
             return resultado
@@ -181,7 +183,8 @@ class Jarvis:
         if not texto_respuesta:
             texto_respuesta = "La acción terminó, pero no recibí una respuesta para leer."
 
-        self.hablar(texto_voz or texto_respuesta)
+        if texto_voz:
+            self.hablar(texto_voz)
         self.ejecutar_acciones_posteriores(acciones)
 
         return {

@@ -84,12 +84,26 @@
       <h2 id="memoryTitle"><svg><use href="#brain"/></svg>Memoria</h2>
       <button class="icon" id="dismiss" aria-label="Cerrar memoria"><svg><use href="#close"/></svg></button>
     </div>
-    <p>Lo que quieres que Jarvis recuerde entre conversaciones.</p>
+    <fieldset id="tones">
+      <legend>Personalidad</legend>
+      <div role="group" aria-label="Tono de Jarvis">
+        <button data-tone="sobrio">Sobrio</button>
+        <button data-tone="equilibrado">Equilibrado</button>
+        <button data-tone="ingenioso">Ingenioso</button>
+      </div>
+    </fieldset>
+    <p class="hint" id="toneHint"></p>
+    <div class="mail-setting">
+      <span><svg><use href="#mail"/></svg>LinkedIn</span>
+      <button id="linkedin" role="switch" aria-label="Incluir correos de LinkedIn" aria-checked="false">Omitido</button>
+    </div>
+    <h3>Recuerdos y preferencias</h3>
+    <p class="hint">Puedes decir «Prioriza los correos de Ana Pérez» o guardarlo aquí como preferencia.</p>
     <form id="remember" class="bar">
       <input id="fact" aria-label="Nuevo recuerdo" placeholder="Añade un recuerdo…" maxlength="800" required>
       <button class="send" aria-label="Guardar recuerdo"><svg><use href="#add"/></svg></button>
     </form>
-    <label class="preference"><input type="checkbox" id="preference"> Usar como preferencia al responder</label>
+    <label class="preference"><input type="checkbox" id="preference"> Guardar como preferencia</label>
     <p id="feedback" role="status"></p>
     <div id="facts"></div>
   </dialog>
