@@ -1,4 +1,4 @@
-# Jarvis personal · versión 3.1
+# Jarvis personal · versión 3.2
 
 La página está en `/web/`. La ruta `/` responde con el estado de la API.
 
@@ -12,6 +12,16 @@ La página está en `/web/`. La ruta `/` responde con el estado de la API.
 - Monta un volumen privado persistente en `/app/data`. Revisa `JARVIS_MEMORY_PATH` (por defecto `/app/data/jarvis_memory.json`), `WHOOP_TOKEN_PATH`, `SPOTIFY_CACHE_PATH` y `GOOGLE_TOKEN_PATH`. Para Google, el valor predeterminado es `token.json` en el directorio de trabajo. Conserva los archivos anteriores al modificar las rutas.
 - Instala con `python -m pip install -r requirements.txt`. El Procfile ejecuta `uvicorn api:app --host 0.0.0.0 --port $PORT`. Para pruebas locales usa HTTPS o localhost por las cookies seguras y los permisos de micrófono. Carga las variables en el entorno o en un archivo local `.env`.
 - Entra en `/web/` con la clave. Si hace falta, autoriza las cuentas en `/spotify/login`, `/google/login` y `/whoop/login` desde el mismo navegador. Registra en cada proveedor su ruta correspondiente `/spotify/callback`, `/google/callback` o `/whoop/callback`.
+
+## Manos libres
+
+Activa **Manos libres** cuando estés en un lugar privado. Permite el micrófono y espera a que aparezca «Te escucho». Habla normalmente. Una pausa de unos 800 ms indica el fin de cada turno. Espera a que Jarvis empiece a hablar para interrumpirlo con otra frase. Mientras aparece «Pensando…», el servidor está procesando la petición anterior.
+
+Di «Jarvis, termina la conversación», pulsa **Finalizar** o usa Escape para apagar el micrófono. La sesión de voz termina también al ocultar la página, al perder la conexión o después de 90 segundos sin hablar mientras espera tu turno. **Finalizar** conserva el chat. **Nueva conversación** lo limpia. Detener el audio no revierte una acción que ya se envió al servidor.
+
+El navegador usa AudioWorklet y el detector de voz de WebRTC incluido en la aplicación. Mantiene en memoria un margen de hasta 440 ms antes del habla y transmite cada turno detectado, de hasta un minuto, a Jarvis para transcribirlo con OpenAI. Las voces cercanas también pueden activar comandos. En ambientes con ruido o eco, usa audífonos o el micrófono manual. El control del altavoz silencia las respuestas. Para apagar el micrófono usa **Finalizar**.
+
+La síntesis de voz en manos libres se recibe por bloques de audio PCM mono de 24 kHz. Se usan las mismas credenciales e integraciones de la web. La captura requiere HTTPS, acceso al micrófono, Web Audio y WebAssembly. El botón de voz manual sigue disponible en los navegadores compatibles con MediaRecorder.
 
 ## Conversación y datos
 
@@ -47,6 +57,7 @@ Ejecuta desde la raíz en un entorno de pruebas sin claves reales.
 ```sh
 python -m pip install -r requirements.txt httpx
 python -m unittest discover -s tests -v
+node --test tests/voice.test.cjs
 ```
 
 Las pruebas sustituyen los proveedores externos. Antes de pasar a producción, comprueba en tu iPhone los permisos de audio, la reproducción en Safari, las cuentas OAuth y el Atajo de CarPlay. La demo HTML independiente usa ejemplos y solo conserva recuerdos mientras la página está abierta.

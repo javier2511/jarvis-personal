@@ -5,7 +5,8 @@ const audio = $('audio');
 const messages = $('messages');
 let name = '';
 let muted = localStorage.getItem('jarvis-silencio') === '1';
-let recorder, timer, cancelSpeech, idleTimer;
+let recorder, timer, cancelSpeech, idleTimer, manualRequest;
+let live = null;
 let state = 'idle';
 let currentList = 'sin-lista';
 
@@ -16,13 +17,28 @@ function setState(next) {
     thinking: 'Pensando…', requesting: 'Activando micrófono…',
     speaking: 'Toca para interrumpir', loading: 'Preparando voz…'
   };
-  $('status').textContent = labels[next];
+  const liveLabels = {
+    waiting:'Te escucho', listening:'Escuchando…', speaking:'Habla para interrumpir',
+    requesting:'Activando…', thinking:'Pensando…', loading:'Preparando voz…'
+  };
+  const label = (live ? liveLabels[next] : labels[next]) || labels.idle;
+  $('status').textContent = label;
+  const ready = next === 'idle' || next === 'waiting';
+  const toggle = $('continuous');
+  toggle.disabled = (!live && !ready) || !name;
+  toggle.setAttribute('aria-pressed',String(Boolean(live)));
+  toggle.querySelector('span').textContent = live ? 'Finalizar' : 'Manos libres';
+  toggle.title = live ? 'Apagar el micrófono y terminar' : 'Conversación continua con micrófono abierto';
+  $('liveTip').hidden = !live;
+  body.classList.toggle('hands-free',Boolean(live));
   for (const id of ['reactor','voice','record']) {
-    $(id).disabled = !['idle','listening','speaking'].includes(next) || !name;
-    $(id).setAttribute('aria-label', labels[next]);
+    const enabled = live ? ['listening','speaking','loading'] : ['idle','listening','speaking'];
+    $(id).disabled = !enabled.includes(next) || !name;
+    $(id).setAttribute('aria-label',live && next === 'listening' ? 'Enviar ahora' : label);
   }
-  document.querySelectorAll('#shortcuts button, #command .send, #memory, #restart, #logout, .mail-actions button')
-    .forEach(button => button.disabled = next !== 'idle');
+  document.querySelectorAll('#shortcuts button, #command .send, #memory, #restart, .mail-actions button')
+    .forEach(button => button.disabled = !ready);
+  $('logout').disabled = !live && !ready;
 }
 
 function clock() {
@@ -47,6 +63,7 @@ function resetView() {
 
 function lock() {
   clearTimeout(idleTimer);
+  stopMicrophones();
   cancelSpeech?.();
   name = '';
   $('drawer').close();
@@ -60,8 +77,8 @@ function lock() {
   clock();
 }
 
-async function api(url, method='GET', data) {
-  const options = {method, cache:'no-store'};
+async function api(url, method='GET', data, signal) {
+  const options = {method, cache:'no-store',signal};
   if (data instanceof FormData) options.body = data;
   else if (data) {
     options.headers = {'Content-Type':'application/json'};
@@ -84,6 +101,7 @@ async function api(url, method='GET', data) {
   if (!response.ok) throw new Error('No se pudo completar la solicitud. Inténtalo de nuevo.');
   clearTimeout(idleTimer);
   if (url !== '/salir') idleTimer = setTimeout(lock,30*60*1000);
+  if (url === '/voz/continua') return response.body;
   return url === '/voz' ? response.blob() : response.json();
 }
 
@@ -129,6 +147,7 @@ $('login').onsubmit = async event => {
 };
 
 $('logout').onclick = async () => {
+  stopMicrophones();
   try {
     setState('thinking');
     await api('/salir','POST');
@@ -137,6 +156,7 @@ $('logout').onclick = async () => {
 };
 
 $('restart').onclick = async () => {
+  stopMicrophones();
   setState('thinking');
   try {
     await api('/conversacion','DELETE');
@@ -156,10 +176,13 @@ $('volume').onclick = () => {
   muted = !muted;
   localStorage.setItem('jarvis-silencio',muted?'1':'0');
   volumeIcon();
-  if (muted) cancelSpeech?.();
+  if (muted) {
+    cancelSpeech?.();
+    live?.interrupt();
+  }
 };
 
-async function speak(text) {
+function* voiceParts(text) {
   // El sintetizador limita cada petición. Mantener el orden y parar al interrumpir.
   text = text.trim();
   while (text && !muted) {
@@ -170,9 +193,17 @@ async function speak(text) {
       const space = part.lastIndexOf(' ');
       end = boundary > 1000 ? boundary + 1 : space > 1000 ? space : end;
     }
-    setState('loading');
-    const blob = await api('/voz','POST',{texto:text.slice(0,end)});
+    yield text.slice(0,end);
     text = text.slice(end).trim();
+  }
+}
+
+async function speak(text, conversation, signal) {
+  if (conversation) return conversation.speak(voiceParts(text), signal);
+  for (const part of voiceParts(text)) {
+    setState('loading');
+    const blob = await api('/voz','POST',{texto:part});
+    text = text.trim().slice(part.length).trim();
     if (muted || !await playVoice(blob, text)) return false;
   }
   return !muted;
@@ -251,7 +282,10 @@ function showEmails({encabezado, mensajes, lista_id}) {
         button.textContent = label;
         button.disabled = state !== 'idle';
         button.onclick = () => {
-          if (state === 'idle' && currentList === lista_id) run(command + (index+1));
+          if (['idle','waiting'].includes(state) && currentList === lista_id) {
+            live?.close();
+            run(command + (index+1));
+          }
         };
         actions.append(button);
       }
@@ -263,14 +297,24 @@ function showEmails({encabezado, mensajes, lista_id}) {
   return reply;
 }
 
-async function run(text, recording) {
+async function run(text, recording, conversation, signal) {
   $('notice').textContent = '';
   setState('thinking');
   if (text) message(text,true);
   let keepPosition = false;
   try {
     if (recording) recording.set('lista_id', currentList);
-    const data = recording ? await api('/audio','POST',recording) : await api('/comando','POST',{texto:text,lista_id:currentList});
+    const data = recording ? await api('/audio','POST',recording,signal) : await api('/comando','POST',{texto:text,lista_id:currentList});
+    if (signal?.aborted) return;
+    if (conversation) {
+      if (data.control_voz === 'terminar') return conversation.close('Conversación terminada. Micrófono apagado.');
+      if (data.control_voz === 'reintentar') {
+        if (++conversation.misses >= 3) return conversation.close('No distinguí la voz. Micrófono apagado.');
+        $('notice').textContent = 'No te entendí. Te sigo escuchando.';
+        return;
+      }
+      conversation.misses = 0;
+    }
     if (!text) message(data.usuario,true);
     const emailList = Boolean(data.correos?.mensajes?.length);
     keepPosition = emailList;
@@ -313,6 +357,7 @@ async function run(text, recording) {
       button.className = 'play';
       button.onclick = async () => {
         if (button.disabled) return;
+        live?.close('Micrófono apagado para reproducir música.');
         button.disabled = true;
         try {
           const result = await api('/accion-despues','POST',{accion_id:data.accion_id});
@@ -323,29 +368,38 @@ async function run(text, recording) {
       reply.append(button);
       // El modo silencioso y las interrupciones no deben iniciar música.
       try {
-        if (!muted && spoken && await speak(spoken)) await button.onclick();
+        if (!muted && spoken && await speak(spoken,conversation,signal) && !signal?.aborted) {
+          await button.onclick();
+        }
       } finally {
         button.hidden = false;
       }
     } else if (!muted && spoken) {
-      await speak(spoken);
+      await speak(spoken,conversation,signal);
     }
   } catch(e) {
+    if (signal?.aborted) return;
+    if (conversation) {
+      const detail = ['loading','speaking'].includes(state)
+        ? 'No pude reproducir la voz. La respuesta está en pantalla.' : e.message;
+      return conversation.close(detail + ' Micrófono apagado.');
+    }
     if (name) {
       if (['loading','speaking'].includes(state)) {
         $('notice').textContent = 'No pude reproducir la voz. La respuesta está en pantalla.';
       } else message(e.message);
     }
   } finally {
-    if (!keepPosition) messages.scrollTop = messages.scrollHeight;
-    setState('idle');
+    if (!signal?.aborted && !keepPosition) messages.scrollTop = messages.scrollHeight;
+    if (!conversation) setState('idle');
   }
 }
 
 $('command').onsubmit = event => {
   event.preventDefault();
   const text = $('text').value.trim();
-  if (!text || state !== 'idle') return;
+  if (!text || !['idle','waiting'].includes(state)) return;
+  live?.close();
   $('text').value = '';
   run(text);
 };
@@ -356,6 +410,7 @@ const services = {
 };
 for (const button of $('shortcuts').children) {
   button.onclick = async () => {
+    live?.close();
     const {service, text} = button.dataset;
     setState('thinking');
     try {
@@ -378,7 +433,53 @@ for (const button of $('shortcuts').children) {
   };
 }
 
+$('continuous').onclick = () => {
+  if (live) return live.close('Micrófono apagado.');
+  if (!name || state !== 'idle' || document.hidden) return;
+  $('notice').textContent = '';
+  live = new HandsFree({
+    state:setState,
+    turn:(form,conversation,signal) => run('',form,conversation,signal),
+    voice:(texto,signal) => api('/voz/continua','POST',{texto},signal),
+    stop:reason => {
+      live = null;
+      setState('idle');
+      $('notice').textContent = reason;
+    }
+  });
+  live.start();
+};
+
+function stopMicrophones(reason='') {
+  live?.close(reason);
+  if (manualRequest) {
+    manualRequest = null;
+    clearTimeout(timer);
+    if (recorder) {
+      recorder.onstop = recorder.ondataavailable = null;
+      if (recorder.state !== 'inactive') recorder.stop();
+      recorder.stream.getTracks().forEach(t => t.stop());
+      recorder = null;
+    }
+    setState('idle');
+    $('notice').textContent = reason;
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) stopMicrophones('Micrófono apagado al salir de la pantalla.');
+});
+window.addEventListener('pagehide', () => stopMicrophones());
+window.addEventListener('offline', () => stopMicrophones('Sin conexión. Micrófono apagado.'));
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') stopMicrophones('Micrófono apagado.');
+});
+
 async function microphone() {
+  if (live) {
+    if (state === 'listening') return live.send();
+    return live.interrupt();
+  }
   if (state === 'speaking') return cancelSpeech?.();
   if (state === 'listening') {
     setState('thinking');
@@ -389,22 +490,31 @@ async function microphone() {
   $('notice').textContent = '';
   setState('requesting');
   let stream;
+  const request = manualRequest = {};
   try {
     stream = await navigator.mediaDevices.getUserMedia({audio:true});
+    if (manualRequest !== request) {
+      stream.getTracks().forEach(track => track.stop());
+      return;
+    }
     const type = ['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg']
       .find(t => MediaRecorder.isTypeSupported(t));
     recorder = new MediaRecorder(stream,type ? {mimeType:type} : undefined);
     const chunks = [];
     recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
     recorder.onstop = () => {
+      if (manualRequest !== request) return;
+      manualRequest = null;
       clearTimeout(timer);
       stream.getTracks().forEach(track => track.stop());
       if (!chunks.length) {
+        recorder = null;
         $('notice').textContent = 'No escuché audio. Vuelve a intentarlo.';
         return setState('idle');
       }
       const form = new FormData();
       const mime = recorder.mimeType || chunks[0].type;
+      recorder = null;
       const ext = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm';
       form.append('audio',new Blob(chunks,{type:mime}),'voz.'+ext);
       run('',form);
@@ -414,6 +524,8 @@ async function microphone() {
     timer = setTimeout(() => { if (state === 'listening') microphone(); },60000);
   } catch {
     stream?.getTracks().forEach(track => track.stop());
+    if (manualRequest !== request) return;
+    manualRequest = recorder = null;
     $('notice').textContent = 'No pude usar el micrófono. Revisa el permiso o escribe tu mensaje.';
     setState('idle');
   }
@@ -485,6 +597,7 @@ async function listMemory() {
   }
 }
 $('memory').onclick = async () => {
+  live?.close();
   $('feedback').textContent = '';
   $('facts').textContent = 'Cargando…';
   settings.forEach(button => button.disabled = true);

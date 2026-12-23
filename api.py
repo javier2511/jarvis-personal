@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 import secrets
 from html import escape
 import uuid
@@ -8,7 +9,7 @@ from pathlib import Path
 from typing import Any, Dict
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, StreamingResponse
 from starlette.background import BackgroundTask
 from fastapi.staticfiles import StaticFiles
 from openai import OpenAI
@@ -20,6 +21,7 @@ import session
 from jarvis import Jarvis
 from services.calendar_service import CalendarService
 from services.spotify_service import SpotifyService
+from services.preference_service import normalizar
 from services.tts_service import TTSService
 from services.whoop_service import WhoopService
 from services.routine_service import RoutineService
@@ -29,7 +31,7 @@ from services.routine_service import RoutineService
 # APLICACIÓN Y SERVICIOS
 # -----------------------------------------------------------------------------
 
-app = FastAPI(title="Jarvis API", version="3.1")
+app = FastAPI(title="Jarvis API", version="3.2")
 app.middleware("http")(personal.acceso_privado)
 app.include_router(personal.router)
 
@@ -166,8 +168,40 @@ def generar_voz(comando: Comando):
         ) from error
 
 
+@app.post("/voz/continua")
+async def voz_continua(comando: Comando):
+    texto = comando.texto.strip()
+    if not texto or len(texto) > 2400:
+        raise HTTPException(422, "Bloque de voz inválido.")
+    return StreamingResponse(
+        tts.transmitir(texto),
+        media_type="application/octet-stream",
+        headers={"X-Accel-Buffering": "no", "X-Audio-Format": "pcm_s16le;rate=24000;channels=1"},
+    )
+
+
+def _control_voz(texto):
+    """Sólo reconocer órdenes autónomas. Una mención dentro de una frase no basta."""
+    frase = re.sub(r"^(?:oye[ ,]+)?jarvis[ ,]+", "", normalizar(texto))
+    frase = re.sub(r"[, ]+(?:por favor|jarvis)$", "", frase)
+    if frase in {
+        "termina la conversacion", "terminar conversacion", "finaliza la conversacion",
+        "deja de escuchar", "deja de escucharme", "apaga el microfono",
+        "desactiva manos libres", "salir de manos libres", "fin de la conversacion",
+    }:
+        return "terminar"
+    if frase in {"", "gracias por ver el video", "subtitulos realizados por la comunidad de amara org",
+                 "[musica]", "(musica)", "[silencio]", "(silencio)"}:
+        return "reintentar"
+    return None
+
+
 @app.post("/audio")
-def procesar_audio(audio: UploadFile = File(...), lista_id: str | None = Form(None, max_length=64)) -> Dict[str, Any]:
+def procesar_audio(
+    audio: UploadFile = File(...),
+    lista_id: str | None = Form(None, max_length=64),
+    continuo: bool = Form(False),
+) -> Dict[str, Any]:
     extension = Path(audio.filename or "").suffix
 
     if extension.lower() not in {".wav", ".webm", ".m4a", ".mp4", ".ogg", ".mp3", ".mpeg", ".flac"}:
@@ -205,6 +239,11 @@ def procesar_audio(audio: UploadFile = File(...), lista_id: str | None = Form(No
             )
 
         texto_usuario = (transcripcion.text or "").strip()
+
+        if continuo:
+            control = _control_voz(texto_usuario)
+            if control:
+                return {"control_voz": control, "texto_voz": "", "acciones": []}
 
         if not texto_usuario:
             raise HTTPException(

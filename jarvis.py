@@ -10,7 +10,7 @@ from services.voice_service import VoiceService
 class Jarvis:
     def __init__(self):
         self.nombre = "Jarvis"
-        self.version = "3.1"
+        self.version = "3.2"
         self.estado = "en_espera"
 
         self.voice = VoiceService()

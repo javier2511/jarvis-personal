@@ -5,8 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#040910">
   <title>Jarvis · Asistente personal</title>
+  <link rel="icon" href="/web/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/web/style.css">
   <script defer src="/web/core.js"></script>
+  <script defer src="/web/hands-free.js"></script>
   <script defer src="/web/script.js"></script>
 </head>
 <body class="locked" data-state="idle">
@@ -49,10 +51,17 @@
         <canvas id="core" aria-hidden="true"></canvas>
       </button>
     </div>
-    <button class="private" id="voice">
-      <span class="levels" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
-      <span id="status" aria-live="polite">Toca para hablar</span>
-    </button>
+    <div class="private voice-controls">
+      <button id="voice">
+        <span class="levels" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+        <span id="status" role="status">Toca para hablar</span>
+      </button>
+      <button id="continuous" aria-pressed="false" title="Conversación continua con micrófono abierto">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10v4m4-8v12m4-15v18m4-14v10m4-12v14m4-9v4"/></svg>
+        <span>Manos libres</span>
+      </button>
+    </div>
+    <div class="tips" id="liveTip" hidden>Di «Termina la conversación» para apagar el micrófono</div>
     <section id="chat" class="private">
       <div class="chatHead"><strong>Conversación</strong>
         <button id="restart"><svg><use href="#add"/></svg>Nueva conversación</button>

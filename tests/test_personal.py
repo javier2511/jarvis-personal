@@ -61,7 +61,7 @@ class PersonalTest(unittest.TestCase):
 
     def test_despliegue(self):
         with TestClient(self.api.app, base_url="https://testserver") as anon:
-            self.assertEqual(anon.get("/").json()["version"],"3.1")
+            self.assertEqual(anon.get("/").json()["version"],"3.2")
             page = anon.get("/web/")
             self.assertIn("frame-ancestors 'none'",page.headers["content-security-policy"])
             self.assertEqual(page.headers["cache-control"],"no-store")
@@ -401,3 +401,69 @@ class PersonalTest(unittest.TestCase):
                                   return_value=SimpleNamespace(output_text=json.dumps(salida))):
                     self.assertIn("Indica el número", self.comando("Hola")["resultado"])
             seleccionar.assert_not_called()
+
+    def test_manos_libres_salida_silencio_y_orden_literal(self):
+        files = {"audio": ("voz.wav", b"prueba")}
+        with patch.object(self.api.jarvis, "procesar_comando", return_value="Listo") as procesar, \
+             patch.object(self.api.openai_client.audio.transcriptions, "create") as transcribir:
+            for frase, control in (
+                ("Jarvis, termina la conversación.", "terminar"),
+                ("Deja de escuchar, por favor.", "terminar"),
+                ("Apaga el micrófono.", "terminar"),
+                (" ", "reintentar"),
+                ("[Música]", "reintentar"),
+            ):
+                transcribir.return_value = SimpleNamespace(text=frase)
+                salida = self.client.post("/audio", files=files, data={"continuo":"true"}).json()
+                self.assertEqual(salida, {"control_voz":control, "texto_voz":"", "acciones":[]})
+            procesar.assert_not_called()
+            self.assertFalse(self.client.get("/sesion").json()["turnos"])
+            transcribir.return_value = SimpleNamespace(text="¿Cómo se dice termina la conversación en italiano?")
+            normal = self.client.post("/audio", files=files, data={"continuo":"true"}).json()
+            self.assertEqual(normal["resultado"], "Listo")
+            transcribir.return_value = SimpleNamespace(text="Termina la conversación")
+            manual = self.client.post("/audio", files=files).json()
+            self.assertEqual(manual["resultado"], "Listo")
+            self.assertEqual(procesar.call_count, 2)
+
+    def test_manos_libres_comparte_contexto_de_correo(self):
+        mensaje = {"remitente":"Ana", "asunto":"Proyecto", "cuerpo":"Texto del correo"}
+        lista = self.lista_simulada({"a":mensaje})["correos"]
+        with patch.object(self.api.openai_client.audio.transcriptions, "create",
+                          return_value=SimpleNamespace(text="Léeme el primero")), \
+             patch.object(self.router.gmail, "_obtener_mensaje", return_value=mensaje) as obtener:
+            for lista_id in ("anterior", lista["lista_id"]):
+                salida = self.client.post("/audio", files={"audio":("voz.wav", b"prueba")},
+                                          data={"continuo":"true","lista_id":lista_id}).json()
+                if lista_id == "anterior":
+                    self.assertIn("No ubico", salida["resultado"])
+                else:
+                    self.assertEqual(salida["texto_voz"], "Texto del correo")
+            obtener.assert_called_once_with("a")
+
+    def test_voz_continua_pcm_privada_y_acotada(self):
+        async def bloques(texto):
+            self.assertEqual(texto, "Una prueba")
+            yield b"\x01\x02"
+            yield b"\x03\x04"
+
+        with TestClient(self.api.app, base_url="https://testserver") as anon:
+            self.assertEqual(anon.post("/voz/continua", json={"texto":"Hola"}).status_code, 401)
+        with patch.object(self.api.tts, "transmitir", side_effect=bloques) as generar:
+            for invalido in ["   ", "a"*2401]:
+                self.assertEqual(self.client.post("/voz/continua", json={"texto":invalido}).status_code, 422)
+            generar.assert_not_called()
+            r = self.client.post("/voz/continua", json={"texto":"Una prueba"})
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(r.headers["cache-control"],"no-store")
+            self.assertIn("rate=24000",r.headers["x-audio-format"])
+            self.assertEqual(r.content, b"\x01\x02\x03\x04")
+
+    def test_recursos_de_voz_locales(self):
+        page = self.client.get("/web/")
+        self.assertIn('id="continuous"',page.text)
+        self.assertIn("'wasm-unsafe-eval'",page.headers["content-security-policy"])
+        self.assertNotIn("'unsafe-eval'",page.headers["content-security-policy"])
+        self.assertEqual(self.client.get("/web/vendor/fvad/libfvad.wasm").content[:4],b"\0asm")
+        for ruta in ["mic-worklet.js", "hands-free.js"]:
+            self.assertEqual(self.client.get("/web/"+ruta).status_code,200)

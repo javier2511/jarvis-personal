@@ -43,7 +43,8 @@ async def acceso_privado(request: Request, call_next):
         response.headers["X-Content-Type-Options"] = "nosniff"
         if ruta.startswith("/web/"):
             response.headers["Content-Security-Policy"] = (
-                "default-src 'self'; media-src 'self' blob:; object-src 'none'; "
+                "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; "
+                "media-src 'self' blob:; object-src 'none'; "
                 "base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
             )
         return response

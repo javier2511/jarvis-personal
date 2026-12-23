@@ -140,10 +140,11 @@
   let phase = 0;
   function render(t) {
     if(!ctx || !size) return;
-    const busy = document.body.dataset.state !== 'idle';
+    const busy = !['idle','waiting'].includes(document.body.dataset.state);
+    const level = document.body.dataset.state === 'listening' ? window.jarvisLevel || 0 : 0;
     phase += Math.min(.05,Math.max(0,t-last/1000)) * (busy ? 1.3 : .14);
     ctx.clearRect(-size/2,-size/2,size,size);
-    for(const [canvas,angle,scale] of [[rings,-t*.035,1],[ball,phase,1+sin(t*(busy?7:1.5))*(busy?.055:.018)]]) {
+    for(const [canvas,angle,scale] of [[rings,-t*.035,1],[ball,phase,1+level*.115+sin(t*(busy?7:1.5))*(busy?.055:.018)]]) {
       ctx.save();
       ctx.rotate(angle);
       ctx.scale(scale,scale);
