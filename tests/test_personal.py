@@ -80,9 +80,56 @@ class PersonalTest(unittest.TestCase):
         self.assertEqual(self.client.post("/pendientes",json={"titulo":"   "}).status_code,422)
         self.assertEqual(self.client.post("/pendientes",json={"titulo":"hola","vence":"2000-01-01T13:00"}).status_code,422)
 
+    def test_plan_privado_y_confirmado(self):
+        from datetime import datetime, timedelta
+        from services.alert_service import CDMX, almacen
+        import session
+        now = datetime(2026, 6, 1, 8, 0, tzinfo=CDMX)
+        agenda = {"fecha":"2026-06-01", "eventos":[{"titulo":"Evento privado",
+                  "inicio":"2026-06-01T08:18:00-06:00", "fin":"2026-06-01T08:45:00-06:00"}]}
+        with TestClient(self.api.app, base_url="https://testserver") as anon:
+            self.assertEqual(anon.get("/contexto").status_code,401)
+            self.assertEqual(anon.post("/contexto/adelantar",json={}).status_code,401)
+        with patch("api.local", return_value=now), patch("services.alert_service.local", return_value=now), \
+             patch.object(self.api.calendar_service, "esta_conectado", return_value=True), \
+             patch.object(self.api.calendar_service, "agenda", return_value=agenda) as calendar, \
+             patch.object(self.api.gmail_service, "esta_conectado", return_value=True), \
+             patch.object(self.api.gmail_service, "resumen_matutino", return_value={"revisados":1,"urgentes":1,"importantes":0}) as gmail, \
+             patch.object(self.api.whoop_service, "esta_conectado", return_value=True), \
+             patch.object(self.api.whoop_service, "resumen_hoy", return_value={"recovery":15,"recovery_created_at":"2026-05-31T13:00:00Z"}), \
+             patch.object(self.brain.client.responses, "create") as modelo:
+            clave = almacen().crear("Enviar propuesta",now+timedelta(minutes=30))
+            self.addCleanup(almacen().cambiar,clave,"eliminar")
+            self.assertFalse(self.client.get("/contexto").json()["agenda_completa"])
+            calendar.assert_not_called()
+            for tipo in ("agenda","correo","salud"):
+                self.client.get("/panel/"+tipo)
+            plan = self.client.get("/contexto")
+            self.assertEqual(plan.headers["cache-control"],"no-store")
+            self.assertIn("Sin recuperación de hoy", plan.json()["faltantes"])
+            self.assertFalse(self.nueva().get("/contexto").json()["agenda_completa"])
+            r = self.comando("Jarvis, ¿qué hago ahora?")
+            self.assertEqual(r["panel"]["tipo"],"contexto")
+            self.assertFalse(r["acciones"])
+            self.assertIn("Evento privado",r["texto_voz"])
+            self.assertNotIn("Evento privado",str(self.client.get("/sesion").json()))
+            modelo.assert_not_called()
+            calendar.assert_called_once()
+            gmail.assert_called_once()
+            sugerencia = plan.json()["prioridad"]["adelantar"]
+            datos = {k:sugerencia[k] for k in ("id","vence","nueva")}
+            url = "/contexto/adelantar"
+            self.assertEqual(self.client.post(url,json={**datos,"nueva":datos["nueva"]+1}).status_code,409)
+            correcto = self.client.post(url,json=datos)
+            self.assertEqual(correcto.status_code,200)
+            self.assertEqual(correcto.json()["total_cruces"],0)
+            self.assertEqual(self.client.post(url,json=datos).status_code,409)
+            with patch("session.time.monotonic",return_value=session.time.monotonic()+301):
+                self.assertFalse(self.client.get("/contexto").json()["agenda_completa"])
+
     def test_despliegue(self):
         with TestClient(self.api.app, base_url="https://testserver") as anon:
-            self.assertEqual(anon.get("/").json()["version"],"3.4")
+            self.assertEqual(anon.get("/").json()["version"],"3.5")
             page = anon.get("/web/")
             self.assertIn("frame-ancestors 'none'",page.headers["content-security-policy"])
             self.assertEqual(page.headers["cache-control"],"no-store")
@@ -156,6 +203,7 @@ class PersonalTest(unittest.TestCase):
         import session
         with patch("session.time.monotonic",return_value=session.time.monotonic()+1500):
             self.assertEqual(self.client.get("/avisos").status_code,200)
+            self.assertEqual(self.client.get("/contexto").status_code,200)
         with patch("session.time.monotonic",return_value=session.time.monotonic()+1801):
             self.assertEqual(self.client.get("/sesion").status_code,401)
 

@@ -18,6 +18,8 @@ from starlette.middleware.sessions import SessionMiddleware
 
 import personal
 import alerts
+from services import context_service as contexto
+from services.alert_service import local, almacen, recomendacion
 import session
 from jarvis import Jarvis
 from services.calendar_service import CalendarService
@@ -33,7 +35,7 @@ from services.routine_service import RoutineService
 # APLICACIÓN Y SERVICIOS
 # -----------------------------------------------------------------------------
 
-app = FastAPI(title="Jarvis API", version="3.4", lifespan=alerts.ciclo)
+app = FastAPI(title="Jarvis API", version="3.5", lifespan=alerts.ciclo)
 app.middleware("http")(personal.acceso_privado)
 app.include_router(personal.router)
 app.include_router(alerts.router)
@@ -84,7 +86,9 @@ def _preparar_respuesta(
 
     historial = texto_respuesta
     if isinstance(resultado_crudo, dict):
-        if resultado_crudo.get("correos"):
+        if resultado_crudo.get("panel", {}).get("tipo") == "contexto":
+            historial = "Mostré el plan del día en pantalla."
+        elif resultado_crudo.get("correos"):
             historial = resultado_crudo["correos"]["encabezado"]
         elif resultado_crudo.get("privado"):
             historial = "Borrador preparado en pantalla." if "borrador" in resultado_crudo else "Correo mostrado en pantalla."
@@ -135,29 +139,95 @@ def home() -> Dict[str, str]:
 @app.get("/panel/{tipo}")
 def panel(tipo: str):
     """Lecturas independientes. Sin generar mensajes, ejecutar acciones ni alterar la lista de Gmail."""
+    def salud():
+        datos = whoop_service.resumen_hoy()
+        registro = {"score_state": "SCORED", "created_at": datos.get("recovery_created_at"),
+                    "score": {"recovery_score": datos.get("recovery")}}
+        ahora = local()
+        if recomendacion(registro, ahora):
+            session.registrar_panel("salud", (ahora.date(), float(datos["recovery"])))
+        return whoop_service.metricas_panel(datos)
+
     def correo():
         return gmail_service.resumen_matutino() or {"revisados": 0, "urgentes": 0, "importantes": 0}
 
     fuentes = {
         "agenda": (calendar_service, calendar_service.agenda),
         "correo": (gmail_service, correo),
-        "salud": (whoop_service, lambda: whoop_service.metricas_panel(whoop_service.resumen_hoy())),
+        "salud": (whoop_service, salud),
         "musica": (spotify_service, spotify_service.reproduccion),
     }
     if tipo not in fuentes:
         raise HTTPException(404, "Panel desconocido.")
     servicio, consultar = fuentes[tipo]
+    session.registrar_panel(tipo, None)
     try:
         if not servicio.esta_conectado():
             return {"estado": "desconectado"}
-        return {"estado": "ok", "tipo": tipo, "datos": consultar()}
+        datos = consultar()
+        if tipo in ("agenda", "correo"):
+            session.registrar_panel(tipo, datos)
+        return {"estado": "ok", "tipo": tipo, "datos": datos}
     except Exception:
         return {"estado": "no_disponible"}
 
 
+def lecturas_de_hoy(ahora):
+    lecturas = session.paneles_recientes()
+    if lecturas.get("agenda", {}).get("fecha") != ahora.date().isoformat():
+        lecturas.pop("agenda", None)
+    salud = lecturas.pop("salud", None)
+    if salud and salud[0] == ahora.date():
+        lecturas["salud"] = salud[1]
+    return lecturas
+
+
+@app.get("/contexto")
+def plan_actual():
+    ahora = local()
+    servicio = almacen()
+    activo, ruta = servicio.trayecto(ahora)
+    trayecto = contexto.Bloque(*ruta, "Trayecto al trabajo", "trafico") if ruta else None
+    return contexto.calcular(ahora, lecturas_de_hoy(ahora), servicio.pendientes(), trayecto, activo)
+
+
+class Adelanto(BaseModel):
+    id: str = Field(max_length=64)
+    vence: int
+    nueva: int
+
+
+@app.post("/contexto/adelantar")
+def adelantar(datos: Adelanto):
+    # Volver a comprobar la agenda y el plazo original antes de modificar el recordatorio.
+    panel("agenda")
+    sugerencia = plan_actual()["prioridad"].get("adelantar")
+    if (not sugerencia or any(sugerencia[k] != v for k, v in datos.model_dump().items())
+            or not almacen().adelantar(datos.id, datos.vence, datos.nueva)):
+        raise HTTPException(409, "El horario cambió. Actualiza Mi día y vuelve a revisar la propuesta.")
+    return plan_actual()
+
+
+def procesar(texto, lista_id):
+    tema = contexto.intencion(texto)
+    if tema:
+        recientes = lecturas_de_hoy(local())
+        for tipo in ("agenda", "correo", "salud"):
+            if tipo not in recientes:
+                panel(tipo)
+        return contexto.responder(plan_actual(), tema)
+    resultado = jarvis.procesar_comando(texto, lista_id)
+    if isinstance(resultado, dict):
+        if resultado.get("actualizar") in ("agenda", "correo"):
+            session.registrar_panel(resultado["actualizar"], None)
+        if resultado.get("panel", {}).get("tipo") == "agenda":
+            session.registrar_panel("agenda", resultado["panel"]["datos"])
+    return resultado
+
+
 @app.post("/comando")
 def ejecutar_comando(comando: Comando) -> Dict[str, Any]:
-    resultado_crudo = jarvis.procesar_comando(comando.texto, comando.lista_id)
+    resultado_crudo = procesar(comando.texto, comando.lista_id)
     return _preparar_respuesta(comando.texto, resultado_crudo)
 
 
@@ -279,7 +349,7 @@ def procesar_audio(
                 detail="No se pudo obtener texto del audio.",
             )
 
-        resultado_crudo = jarvis.procesar_comando(texto_usuario, lista_id)
+        resultado_crudo = procesar(texto_usuario, lista_id)
         return _preparar_respuesta(texto_usuario, resultado_crudo)
 
     finally:

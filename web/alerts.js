@@ -44,6 +44,7 @@ const Alerts = (() => {
       if (generation !== current) return;
       done?.();
       await refresh();
+      Day.update();
     } catch(e) { error(e); }
   }
   const modify = (id,accion) => change('/pendientes/'+id,'PATCH',{accion});
@@ -61,7 +62,7 @@ const Alerts = (() => {
     get('alerts').setAttribute('aria-label','Centro de avisos'+(unread?', '+unread+' sin leer':''));
     list.replaceChildren();
     tasks.replaceChildren();
-    const labels = {trafico:['route','Al trabajo'],recuperacion:['pulse','WHOOP'],pendiente:['bell','Pendiente']};
+    const labels = {cruces:['calendar','Cruce de horarios'],trafico:['route','Al trabajo'],recuperacion:['pulse','WHOOP'],pendiente:['bell','Pendiente']};
     for (const a of data.avisos) {
       const card = node('div','',a.leido?'alert-card read':'alert-card');
       card.dataset.kind = a.tipo;
@@ -75,6 +76,7 @@ const Alerts = (() => {
       tag.append(node('time',date(a.creado)));
       card.append(tag,node('strong',a.titulo),node('p',a.texto));
       const actions = a.tipo==='pendiente' ? taskActions(a.clave,true,false) : node('div','','alert-actions');
+      if (a.tipo==='cruces') actions.append(button('Ver pendientes',()=>section('tasks')));
       if (!a.leido) actions.append(button('Leído',()=>change('/avisos/'+a.id+'/leer','POST')));
       card.append(actions);
       list.append(card);
@@ -244,6 +246,7 @@ const Alerts = (() => {
   }
   document.addEventListener('visibilitychange',poll);
   return {
+    open,
     start() {
       clearInterval(timer);
       timer = setInterval(poll,30000);

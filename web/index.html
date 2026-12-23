@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="/web/style.css">
   <script defer src="/web/core.js"></script>
   <script defer src="/web/hands-free.js"></script>
+  <script defer src="/web/context.js"></script>
   <script defer src="/web/panels.js"></script>
   <script defer src="/web/install.js"></script>
   <script defer src="/web/alerts.js"></script>
@@ -22,6 +23,7 @@
 </head>
 <body class="locked" data-state="idle">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="focusIcon" viewBox="0 0 24 24"><path d="M4 9V5a1 1 0 0 1 1-1h4m6 0h4a1 1 0 0 1 1 1v4m0 6v4a1 1 0 0 1-1 1h-4m-6 0H5a1 1 0 0 1-1-1v-4"/><circle cx="12" cy="12" r="3"/></symbol>
     <symbol id="bell" viewBox="0 0 24 24"><path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 8H4c0-2 2-3 2-8M10 21h4M12 2v1"/></symbol>
     <symbol id="route" viewBox="0 0 24 24"><circle cx="5" cy="6" r="3"/><circle cx="19" cy="18" r="3"/><path d="M8 6h9a3 3 0 0 1 0 6H7a3 3 0 0 0 0 6h9"/></symbol>
     <symbol id="moon" viewBox="0 0 24 24"><path d="M20 15A9 9 0 0 1 9 3a9.2 9.2 0 1 0 11 12z"/></symbol>
@@ -48,7 +50,7 @@
   <header>
     <div class="brand">
       <svg viewBox="0 0 42 44" aria-hidden="true"><path d="M4 24V12L21 2l17 10v20L21 42 5 32" stroke-width="2.6"/><path d="M14 13h14v15l-7 4-9-5" stroke-width="4"/></svg>
-      JARVIS <small>3.4</small>
+      JARVIS <small>3.5</small>
     </div>
     <div class="tools">
     <nav class="private">
@@ -69,6 +71,9 @@
         <button id="refresh" class="private" aria-label="Actualizar paneles" title="Actualizar paneles"><svg><use href="#refreshIcon"/></svg></button>
       </div>
       <h1 id="greeting">Acceso a <em>Jarvis</em></h1>
+      <button id="focus" class="private" aria-label="Abrir Mi día">
+        <svg><use href="#focusIcon"/></svg><b>Mi día</b><span id="nextStep">Ver prioridades</span><svg><use href="#corner"/></svg>
+      </button>
     </section>
     <div class="stage">
       <canvas id="field" aria-hidden="true"></canvas>
@@ -126,6 +131,17 @@
     </form>
     <p id="notice" role="alert"></p>
   </main>
+  <dialog id="dayDialog" aria-labelledby="dayTitle">
+    <div class="chatHead">
+      <h2 id="dayTitle"><svg><use href="#focusIcon"/></svg>Mi día</h2>
+      <button class="icon" id="closeDay" aria-label="Cerrar Mi día"><svg><use href="#close"/></svg></button>
+    </div>
+    <div class="day-tools">
+      <span id="dayTime" role="status"></span>
+      <button id="refreshDay"><svg><use href="#refreshIcon"/></svg>Actualizar</button>
+    </div>
+    <div id="dayContent"></div>
+  </dialog>
   <dialog id="alertsDialog" aria-labelledby="alertsTitle">
     <div class="chatHead">
       <h2 id="alertsTitle"><svg><use href="#bell"/></svg>Centro de avisos</h2>
@@ -163,6 +179,10 @@
       </div>
       <form id="alertForm">
         <p>Todos los horarios usan la hora de Ciudad de México.</p>
+        <div class="alert-box">
+          <label class="switch"><svg><use href="#calendar"/></svg>Cruces de horarios<input type="checkbox" name="cruces"></label>
+          <p>Si un pendiente vence durante una reunión de hoy, te aviso hasta 30 min antes del inicio. Consulto Calendar cada 5 min solo si hay pendientes para las próximas dos horas.</p>
+        </div>
         <div class="alert-box">
           <label class="switch"><svg><use href="#route"/></svg>Tráfico al trabajo<input type="checkbox" name="trafico"></label>
           <p>Reviso la ruta desde dos horas antes de tu llegada. Te aviso unos 10 min antes de salir. Google Routes puede generar cargos.</p>

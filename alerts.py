@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from services.alert_service import Ajustes, CDMX, almacen, local
 from services import push_service as push
+from services.context_service import cambios_agenda
 
 router = APIRouter()
 
@@ -37,8 +38,11 @@ async def ciclo(app):
     def recuperacion():
         almacen().revisar_fuente("recuperacion", app.state.rutina, local())
 
+    def cruces():
+        cambios_agenda(almacen(), app.state.rutina.calendar, local())
+
     tareas = [asyncio.create_task(repetir(f, segundos))
-              for f, segundos in [(revisar, 20), (trafico, 40), (recuperacion, 60)]]
+              for f, segundos in [(revisar, 20), (trafico, 40), (recuperacion, 60), (cruces, 300)]]
     try:
         yield
     finally:

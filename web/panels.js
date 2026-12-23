@@ -123,11 +123,13 @@ const Panels = (() => {
     const current = ++generation;
     const needed = key => !pending.has(key) && (force || stale.has(key) || !last.has(key) ||
       Date.now()-last.get(key) > (key==='musica' ? 30000 : 180000));
-    if (needed('salud')) load('salud');
+    const health = needed('salud') ? load('salud') : null;
     if (needed('musica')) load('musica');
     // Calendar y Gmail comparten el token de Google. Evitar dos renovaciones a la vez.
     if (needed('agenda')) await load('agenda');
     if (current === generation && needed('correo')) await load('correo');
+    await health;
+    if (current === generation && name) await Day.update();
   }
 
   function clear() {

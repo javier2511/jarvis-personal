@@ -424,6 +424,9 @@ class WhoopService:
             "respiratory_rate": None,
         }
 
+        if recovery:
+            resultado["recovery_created_at"] = recovery.get("created_at")
+
         # Recovery
 
         if (

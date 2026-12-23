@@ -18,6 +18,7 @@ Hora = Annotated[str, Field(pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")]
 
 class Ajustes(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
+    cruces: bool = False
     trafico: bool = False
     llegada: Hora = "09:00"
     dias: list[Annotated[int, Field(ge=0, le=6)]] = Field(default_factory=lambda: list(range(5)), min_length=1, max_length=7)
@@ -108,11 +109,15 @@ class Avisos:
         with self.db() as db:
             anterior = self.ajustes(db)
             db.execute("INSERT OR REPLACE INTO config VALUES('ajustes',?)", (datos.model_dump_json(),))
+            if not datos.cruces:
+                db.execute("DELETE FROM avisos WHERE tipo='cruces'")
             for tipo in ("trafico", "recuperacion"):
                 cambio_ruta = tipo == "trafico" and any(
                     getattr(datos, campo) != getattr(anterior, campo)
                     for campo in ("llegada", "margen", "dias")
                 )
+                if tipo == "trafico" and (not datos.trafico or cambio_ruta):
+                    db.execute("DELETE FROM config WHERE nombre IN ('salida','meta')")
                 if not getattr(datos, tipo) or cambio_ruta:
                     db.execute("DELETE FROM avisos WHERE tipo=?", (tipo,))
                 if cambio_ruta or getattr(anterior, tipo) != getattr(datos, tipo) or (
@@ -132,6 +137,16 @@ class Avisos:
                        (clave, titulo, int(vence.timestamp()) if vence else None))
         return clave
 
+    def adelantar(self, clave, vence, nueva):
+        with self.db() as db:
+            if not local().timestamp() < nueva < vence:
+                return False
+            cambio = db.execute("UPDATE tareas SET vence=? WHERE id=? AND vence=? AND hecha=0",
+                                (nueva, clave, vence))
+            if cambio.rowcount:
+                db.execute("DELETE FROM avisos WHERE clave IN (?,?)", (clave, "cruce-" + clave))
+            return bool(cambio.rowcount)
+
     def cambiar(self, clave, accion):
         with self.db() as db:
             if accion == "eliminar":
@@ -147,7 +162,7 @@ class Avisos:
             else:
                 raise ValueError("Acción desconocida.")
             if cambio.rowcount:
-                db.execute("DELETE FROM avisos WHERE clave=?", (clave,))
+                db.execute("DELETE FROM avisos WHERE clave IN (?,?)", (clave, "cruce-" + clave))
             return bool(cambio.rowcount)
 
     def pendientes(self):
@@ -189,6 +204,15 @@ class Avisos:
                             f"Programado para las {vence:%H:%M} del {vence:%d/%m}.",
                             ahora, vence + timedelta(days=1))
 
+    def trayecto(self, ahora):
+        """Reutiliza la estimación existente sin consultar Google desde la pantalla de inicio."""
+        with self.db() as db:
+            activo = self.ajustes(db).trafico
+            valores = dict(db.execute("SELECT nombre,valor FROM config WHERE nombre IN ('salida','meta')"))
+            if activo and valores.get("meta", 0) > ahora.timestamp() and "salida" in valores:
+                return activo, tuple(datetime.fromtimestamp(valores[k], CDMX) for k in ("salida", "meta"))
+            return activo, None
+
     def revisar_fuente(self, tipo, rutina, ahora):
         """Reserva una consulta antes de salir a la red. Nunca retiene SQLite durante la consulta."""
         with self.db() as db:
@@ -223,10 +247,14 @@ class Avisos:
                 return
             salida = meta - timedelta(minutes=minutos + ajustes.margen)
             alerta = salida - timedelta(minutes=10)
-            if ahora < alerta:
-                with self.db() as db:
+            with self.db() as db:
+                if self.ajustes(db) != ajustes:
+                    return
+                db.executemany("INSERT OR REPLACE INTO config VALUES(?,?)",
+                               [("salida", salida.timestamp()), ("meta", meta.timestamp())])
+                if ahora < alerta:
                     db.execute("UPDATE config SET valor=min(valor,?) WHERE nombre='trafico'", (alerta.timestamp(),))
-                return
+                    return
             titulo = f"Sal a las {salida:%H:%M}" if salida > ahora else "Conviene salir ahora"
             texto = (f"Al trabajo en unos {minutos} min. Tu meta es llegar a las {meta:%H:%M} "
                      f"con {ajustes.margen} min de margen.")

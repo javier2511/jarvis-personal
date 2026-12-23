@@ -14,7 +14,7 @@ from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 
 import session
-from services.calendar_service import SCOPES
+from services.calendar_service import SCOPES, sincronizar_token
 from services.mail_priority import DOMINIOS_LINKEDIN, ORDEN, Prioridades
 from services.memory_service import MemoryService
 
@@ -65,6 +65,7 @@ class GmailService:
             )
         )
 
+    @sincronizar_token
     def cargar_credenciales(self):
         if not self.token_path.exists():
             return None

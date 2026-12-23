@@ -1,4 +1,6 @@
 import json
+from functools import wraps
+from threading import RLock
 import os
 from datetime import datetime, time
 from pathlib import Path
@@ -8,6 +10,18 @@ from google.auth.transport.requests import Request as GoogleRequest
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import Flow
 from googleapiclient.discovery import build
+
+
+_token_lock = RLock()
+
+
+def sincronizar_token(funcion):
+    """Calendar y Gmail comparten el archivo OAuth, incluso en revisiones en segundo plano."""
+    @wraps(funcion)
+    def ejecutar(*args, **kwargs):
+        with _token_lock:
+            return funcion(*args, **kwargs)
+    return ejecutar
 
 
 SCOPES = [
@@ -123,6 +137,7 @@ class CalendarService:
             flow.credentials
         )
 
+    @sincronizar_token
     def guardar_credenciales(
         self,
         credentials
@@ -137,6 +152,7 @@ class CalendarService:
             encoding="utf-8"
         )
 
+    @sincronizar_token
     def cargar_credenciales(self):
         if not self.token_path.exists():
             return None

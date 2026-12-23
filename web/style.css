@@ -379,3 +379,49 @@ dialog p{color:var(--muted);line-height:1.65}
 #taskList h3{margin:22px 0 0;color:var(--ice)}
 @media(max-width:410px){body:not(.locked) .brand small{display:none}#alertsDialog{padding-inline:16px}.alert-box,.alert-card{padding:14px}.alert-actions button{padding:0 9px}}
 @media(max-width:355px){body:not(.locked) .brand{letter-spacing:.1em;font-size:12px;gap:4px}.tools nav .icon,#memory,#install{width:32px;height:34px}}
+
+/* Mi día */
+#focus{max-width:min(86vw,480px);margin:13px auto 0;padding:7px 13px;gap:10px;min-height:36px;background:#082235b8;border:1px solid #32728a75;border-radius:24px;font-size:13px;color:#d7edf6}
+#focus b,#focus svg{color:var(--ice);flex:none}
+#focus b{padding-right:10px;border-right:1px solid #27566c}
+#focus svg{width:16px;height:16px}
+#focus span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#focus[data-conflict=yes]{border-color:#e6b56569;background:#291f1aac}
+#focus[data-conflict=yes] svg,#focus[data-conflict=yes] b{color:#ffcf85}
+#focus[data-conflict=yes] b{border-color:#9b764c}
+#dayDialog{width:min(486px,100vw);background:radial-gradient(ellipse at 65% 0%,#123045,transparent 35%),var(--panel);overscroll-behavior:contain}
+#dayDialog h2{font-size:23px}
+.day-tools,.day-label,.day-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.day-tools,.day-stamp{font-size:13px;color:var(--muted)}
+.day-tools{margin:14px 0}
+.day-tools button,.day-action{font-size:13px;color:var(--ice);min-height:34px}
+.day-tools svg{width:15px;height:15px}
+.day-tools button:disabled{opacity:.5}
+.day-view{white-space:normal;overflow-wrap:anywhere;line-height:1.5}
+.day-card{margin:12px 0;padding:10px 18px 16px;border:1px solid #29536a;border-radius:16px;background:linear-gradient(105deg,#0c2a3d,#0b1727)}
+.day-card strong{display:block;font-size:19px;letter-spacing:-.025em;margin-top:3px}
+.day-card p,.day-note p{font-size:14px;color:#bcd0de;margin:6px 0 0;line-height:1.55}
+.day-label{font-size:11px;letter-spacing:.14em;text-transform:uppercase;font-weight:750;color:var(--ice)}
+.day-label button{font-size:12px;font-weight:600;color:#c0d8e5}
+.gap-step{border-color:#285653;background:linear-gradient(100deg,#0e2b2d,#0a1c28)}
+.gap-step .day-label,.gap-step strong{color:#84efcc}
+.gap-step strong{font-size:24px;font-weight:550;font-variant-numeric:tabular-nums}
+.overlap{background:linear-gradient(100deg,#2c2422,#1c1d27);border-color:#664939}
+.overlap .day-label{color:#ffce92}
+.day-view h3{font-weight:650;margin:22px 0 8px;font-size:16px}
+.day-row{width:100%;padding:12px 0;line-height:1.5;text-align:left;border-top:1px solid var(--line)}
+.day-row span:first-child{flex:1;min-width:0}
+.day-row span:last-child{white-space:nowrap;font-size:12px}
+.day-row strong,.day-row small{display:block}
+.day-row strong{color:#d8e7ef;font-size:14px}
+.day-row small{font-size:12px;color:var(--muted);margin-top:3px}
+.day-note{border-top:1px solid var(--line);padding:10px 0}
+.day-note p{font-size:12px;color:var(--muted)}
+@media(max-width:680px),(max-height:710px){
+  #focus{font-size:12px;margin-top:7px;padding:5px 11px;min-height:32px;gap:7px}
+  #dayDialog{padding-inline:18px}
+  .day-card{padding:8px 14px 14px}
+}
+.day-action svg{width:14px;height:14px}
+.day-action.advance-task{padding:0 12px;margin-top:12px;min-height:38px;border-radius:12px;box-shadow:inset 0 0 0 1px #69ddec66;background:#58dbef0f;font-weight:650}
+.day-action.advance-task:disabled{opacity:.6}

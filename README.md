@@ -1,4 +1,4 @@
-# Jarvis personal · versión 3.4
+# Jarvis personal · versión 3.5
 
 La página está en `/web/`. La ruta `/` responde con el estado de la API.
 
@@ -12,6 +12,14 @@ La página está en `/web/`. La ruta `/` responde con el estado de la API.
 - Monta un volumen privado persistente en `/app/data`. Revisa `JARVIS_MEMORY_PATH` (por defecto `/app/data/jarvis_memory.json`), `WHOOP_TOKEN_PATH`, `SPOTIFY_CACHE_PATH` y `GOOGLE_TOKEN_PATH`. Para Google, el valor predeterminado es `token.json` en el directorio de trabajo. Conserva los archivos anteriores al modificar las rutas.
 - Instala con `python -m pip install -r requirements.txt`. El Procfile ejecuta `uvicorn api:app --host 0.0.0.0 --port $PORT`. Para pruebas locales usa HTTPS o localhost por las cookies seguras y los permisos de micrófono. Carga las variables en el entorno o en un archivo local `.env`.
 - Entra en `/web/` con la clave. Si hace falta, autoriza las cuentas en `/spotify/login`, `/google/login` y `/whoop/login` desde el mismo navegador. Registra en cada proveedor su ruta correspondiente `/spotify/callback`, `/google/callback` o `/whoop/callback`.
+
+## Mi día en la versión 3.5
+
+Toca **Mi día** bajo el saludo o pregunta «¿Qué hago ahora?», «¿Cuándo tengo un hueco?» o «¿Se me empalma algo?». El plan combina los pendientes de Jarvis, los eventos de hoy del calendario principal, los conteos de Gmail de las últimas 24 horas, la recuperación de hoy y la última estimación vigente del trayecto al trabajo si activaste tráfico. La vista reutiliza hasta cinco minutos de datos de los paneles de esa sesión. **Actualizar** repite las lecturas de los paneles. Las consultas de voz también intentan obtener las fuentes que faltan. El plan se calcula con reglas en el servidor y se excluye del historial del chat.
+
+Los cruces cubren compromisos con hora, el trayecto estimado y pendientes con vencimiento. Si uno vence durante un compromiso que empieza dentro de 30 minutos, Jarvis puede proponerte adelantar el aviso a 10 minutos antes, si aún hay tiempo y no coincide con otro bloque. Al confirmar, se vuelve a consultar Calendar y se comprueba el plazo original. Solo se modifica el aviso del pendiente. Si activas **Campana → Ajustes → Cruces de horarios**, el servidor comprueba Calendar cada cinco minutos cuando hay pendientes para las siguientes dos horas, incluso con la aplicación cerrada. El aviso solo se genera para conflictos entre esos pendientes y eventos de hoy.
+
+Los espacios sugeridos son de 25 minutos, o de 15 cuando la recuperación es del 33 % o menos. Los eventos de todo el día no bloquean horas. Con una agenda incompleta o con 20 eventos o más se omite la propuesta de espacio. Las sugerencias no reservan el calendario ni tienen en cuenta calendarios secundarios, ubicación en tiempo real o duración de las tareas. Si una fuente falla, revisa el pie de **Mi día**.
 
 ## Centro de avisos de la versión 3.4
 

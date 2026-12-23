@@ -13,6 +13,7 @@ class Conversacion:
     turnos: deque = field(default_factory=lambda: deque(maxlen=8))
     ultimo_modulo: str | None = None
     ultima_accion: str | None = None
+    paneles: dict = field(default_factory=dict)
     pendientes: dict = field(default_factory=dict)
     correos: tuple = ()
     lista_id: str = ""
@@ -61,10 +62,25 @@ def limpiar(todas=False):
         for sesion in list(_sesiones.values()) if todas else [_sesion()]:
             sesion.turnos.clear()
             sesion.pendientes.clear()
+            sesion.paneles.clear()
             sesion.correos = ()
             sesion.lista_id = ""
             sesion.conduciendo = False
             sesion.ultimo_modulo = sesion.ultima_accion = None
+
+
+def registrar_panel(tipo, datos):
+    with _lock:
+        if datos is None:
+            _sesion().paneles.pop(tipo, None)
+        else:
+            _sesion().paneles[tipo] = (time.monotonic(), datos)
+
+
+def paneles_recientes():
+    with _lock:
+        ahora = time.monotonic()
+        return {k: datos for k, (marca, datos) in _sesion().paneles.items() if 0 <= ahora - marca < 300}
 
 
 def actualizar_estado(modulo, accion):

@@ -11,7 +11,7 @@ from services.task_commands import orden_pendiente
 class Jarvis:
     def __init__(self):
         self.nombre = "Jarvis"
-        self.version = "3.4"
+        self.version = "3.5"
         self.estado = "en_espera"
 
         self.voice = VoiceService()
