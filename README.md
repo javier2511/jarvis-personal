@@ -1,4 +1,4 @@
-# Jarvis personal · versión 3.3
+# Jarvis personal · versión 3.4
 
 La página está en `/web/`. La ruta `/` responde con el estado de la API.
 
@@ -13,9 +13,20 @@ La página está en `/web/`. La ruta `/` responde con el estado de la API.
 - Instala con `python -m pip install -r requirements.txt`. El Procfile ejecuta `uvicorn api:app --host 0.0.0.0 --port $PORT`. Para pruebas locales usa HTTPS o localhost por las cookies seguras y los permisos de micrófono. Carga las variables en el entorno o en un archivo local `.env`.
 - Entra en `/web/` con la clave. Si hace falta, autoriza las cuentas en `/spotify/login`, `/google/login` y `/whoop/login` desde el mismo navegador. Registra en cada proveedor su ruta correspondiente `/spotify/callback`, `/google/callback` o `/whoop/callback`.
 
+## Centro de avisos de la versión 3.4
+
+Abre la campana o entra en /web/#avisos con tu clave. Los horarios son de Ciudad de México. Las consultas automáticas de tráfico y recuperación están desactivadas de inicio.
+
+- **Pendientes** permite guardar tareas por voz o texto. Prueba «Recuérdame en media hora llamar a Ana», «Recuérdame revisar el presupuesto mañana a las nueve y media», «Agrega un pendiente comprar café» y «¿Qué pendientes tengo?». Una hora sin día se interpreta como la próxima vez que llegue esa hora. Para otra fecha usa el formulario. Puedes completar una tarea, posponerla 15 minutos una vez vencida o eliminarla. Reabrir una tarea completada la deja sin aviso.
+- **Tráfico al trabajo** usa HOME_ORIGIN, WORK_DESTINATION y Google Routes. Elige tus días de llegada, hora y margen. Durante las dos horas previas, Jarvis revisa el trayecto en auto aproximadamente cada 15 minutos y ajusta la próxima consulta cuando se acerca la salida. Intenta avisarte 10 minutos antes de salir según el tráfico actual. No conoce tu ubicación en tiempo real. Google puede cobrar por consulta. El aviso vence a la hora de llegada.
+- **Recuperación WHOOP** requiere una cuenta conectada. A partir de la hora elegida, Jarvis busca una puntuación de hoy cada 45 minutos durante un máximo de seis horas o hasta medianoche. Si está disponible, genera una recomendación general de actividad para ese día. No sustituye la orientación de un profesional.
+- **Notificaciones** son opcionales en cada dispositivo. En iPhone con iOS 16.4 o posterior, abre Jarvis desde el icono de Inicio y toca **Ajustes → Activar notificaciones**. Acepta el permiso y toca **Probar**. La prueba se envía de inmediato, incluso durante el horario de silencio. Los avisos normales se agrupan al terminar el silencio si siguen vigentes y sin leer. La notificación es genérica y conduce a la bandeja privada. **Desactivar notificaciones** da de baja ese dispositivo. Cerrar sesión por sí solo conserva la suscripción.
+
+Los avisos se revisan dentro del proceso de Uvicorn. Mantén activa una sola réplica sin suspensión y conserva el volumen. El archivo privado jarvis_alerts.sqlite3, junto a JARVIS_MEMORY_PATH, contiene pendientes, preferencias, avisos, suscripciones y la clave VAPID generada localmente. Protégelo junto con sus copias y exclúyelo de Git. Si se pierde la clave, vuelve a suscribir los dispositivos. Los avisos de tareas expiran a las 24 horas, pero las tareas permanecen hasta que las elimines. La bandeja se revisa periódicamente cuando la página está visible sin renovar la sesión. Internet, los permisos del dispositivo y la disponibilidad de los proveedores condicionan la entrega. Evita depender de Jarvis para alarmas críticas.
+
 ## Pantalla de inicio e instalación
 
-La versión 3.3 es una aplicación web instalable. En el iPhone, abre la página en Safari, toca **Compartir** y luego **Agregar a inicio**. Si aparece la opción **Abrir como app web**, actívala y pulsa **Agregar**. Abre Jarvis desde su icono y accede con tu clave. El botón de instalación en la cabecera muestra las instrucciones y, en navegadores compatibles, el instalador del dispositivo. Se necesita conexión a internet.
+La versión 3.4 es una aplicación web instalable. En el iPhone, abre la página en Safari, toca **Compartir** y luego **Agregar a inicio**. Si aparece la opción **Abrir como app web**, actívala y pulsa **Agregar**. Abre Jarvis desde su icono y accede con tu clave. El botón de instalación en la cabecera muestra las instrucciones y, en navegadores compatibles, el instalador del dispositivo. Se necesita conexión a internet.
 
 Al entrar, los cuatro paneles consultan tus servicios conectados. El botón junto a la fecha actualiza los datos. Al volver a **Inicio**, los paneles vuelven a consultar datos antiguos o modificados. **Volver al chat** recupera la conversación abierta sin borrarla. El indicador de Spotify refleja el estado de la última consulta.
 

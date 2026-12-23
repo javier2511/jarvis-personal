@@ -22,3 +22,5 @@ whoop_token.json
 spotify_cache
 .env.*
 .venv/
+
+*.sqlite3*

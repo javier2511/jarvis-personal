@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from starlette.middleware.sessions import SessionMiddleware
 
 import personal
+import alerts
 import session
 from jarvis import Jarvis
 from services.calendar_service import CalendarService
@@ -32,9 +33,10 @@ from services.routine_service import RoutineService
 # APLICACIÓN Y SERVICIOS
 # -----------------------------------------------------------------------------
 
-app = FastAPI(title="Jarvis API", version="3.3")
+app = FastAPI(title="Jarvis API", version="3.4", lifespan=alerts.ciclo)
 app.middleware("http")(personal.acceso_privado)
 app.include_router(personal.router)
+app.include_router(alerts.router)
 
 session_secret = os.getenv("SESSION_SECRET")
 
@@ -62,6 +64,7 @@ calendar_service = CalendarService()
 gmail_service = GmailService()
 whoop_service = WhoopService()
 routine_service = RoutineService()
+app.state.rutina = routine_service
 
 # -----------------------------------------------------------------------------
 # RESPUESTAS Y CONTEXTO

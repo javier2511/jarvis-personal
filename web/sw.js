@@ -15,3 +15,20 @@ self.addEventListener('fetch', event => {
     {headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}}
   )));
 });
+
+self.addEventListener('push', event => {
+  event.waitUntil(self.registration.showNotification('Jarvis', {
+    body:'Abre tu centro de avisos para ver las novedades.',
+    icon:'/web/icon-192.png', tag:'jarvis-avisos'
+  }));
+});
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({type:'window'});
+    const app = windows.find(win => ['/web/','/web/index.html'].includes(new URL(win.url).pathname));
+    if (!app) return self.clients.openWindow('/web/#avisos');
+    await app.focus();
+    app.postMessage('abrir-avisos');
+  })());
+});

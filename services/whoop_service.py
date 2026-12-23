@@ -5,10 +5,14 @@ import os
 import secrets
 import time
 from pathlib import Path
+from threading import Lock
 from typing import Any, Dict
 from urllib.parse import urlencode
 
 import requests
+
+
+_refresh_lock = Lock()
 
 
 class WhoopService:
@@ -257,7 +261,11 @@ class WhoopService:
             and reintentar
         ):
 
-            self.refrescar_token()
+            # El panel y el aviso de recuperación pueden recibir un 401 al mismo tiempo.
+            with _refresh_lock:
+                actual = self._leer_token() or {}
+                if actual.get("access_token") == access_token:
+                    self.refrescar_token()
 
             return self._request(
                 endpoint=endpoint,

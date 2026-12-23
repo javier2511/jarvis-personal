@@ -36,7 +36,7 @@ function setState(next) {
     $(id).disabled = !enabled.includes(next) || !name;
     $(id).setAttribute('aria-label',live && next === 'listening' ? 'Enviar ahora' : label);
   }
-  document.querySelectorAll('#shortcuts button, #command .send, #memory, #restart, #home, #resume, #refresh, .mail-actions button, .player-actions button')
+  document.querySelectorAll('#shortcuts button, #command .send, #memory, #alerts, .task-link, #restart, #home, #resume, #refresh, .mail-actions button, .player-actions button')
     .forEach(button => button.disabled = !ready);
   $('logout').disabled = !live && !ready;
 }
@@ -67,6 +67,7 @@ function lock() {
   stopMicrophones();
   cancelSpeech?.();
   name = '';
+  Alerts.clear();
   Panels.clear();
   $('drawer').close();
   $('preference').checked = false;
@@ -97,13 +98,15 @@ async function api(url, method='GET', data, signal) {
     lock();
     throw new Error(url === '/acceso' ? 'Clave incorrecta.' : 'Inicia sesión para continuar.');
   }
-  if (response.status === 422 && url === '/memoria') {
+  if (!response.ok && (url === '/memoria' || url.startsWith('/avisos') || url.startsWith('/pendientes'))) {
     const error = await response.json();
     if (typeof error.detail === 'string') throw new Error(error.detail);
   }
   if (!response.ok) throw new Error('No se pudo completar la solicitud. Inténtalo de nuevo.');
-  clearTimeout(idleTimer);
-  if (url !== '/salir') idleTimer = setTimeout(lock,30*60*1000);
+  if (url !== '/avisos') {
+    clearTimeout(idleTimer);
+    if (url !== '/salir') idleTimer = setTimeout(lock,30*60*1000);
+  }
   if (url === '/voz/continua') return response.body;
   return url === '/voz' ? response.blob() : response.json();
 }
@@ -136,6 +139,7 @@ async function openSession() {
   }
   setState('idle');
   Panels.update();
+  Alerts.start();
 }
 
 $('home').onclick = () => {
@@ -336,7 +340,8 @@ async function run(text, recording, conversation, signal) {
     const emailList = Boolean(data.correos?.mensajes?.length);
     keepPosition = emailList;
     const reply = emailList ? showEmails(data.correos) : message(data.resultado);
-    if (Panels.answer(data, reply)) keepPosition = true;
+    if (data.actualizar === 'avisos') Alerts.link(reply);
+    else if (Panels.answer(data, reply)) keepPosition = true;
     if (data.borrador || data.lectura) {
       reply.scrollIntoView({block:'start'});
       keepPosition = true;

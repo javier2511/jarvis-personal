@@ -5,12 +5,13 @@ from typing import Any, Dict, List, Tuple
 from services.action_service import ActionService
 from services.ai_service import AIService
 from services.voice_service import VoiceService
+from services.task_commands import orden_pendiente
 
 
 class Jarvis:
     def __init__(self):
         self.nombre = "Jarvis"
-        self.version = "3.3"
+        self.version = "3.4"
         self.estado = "en_espera"
 
         self.voice = VoiceService()
@@ -41,6 +42,10 @@ class Jarvis:
 
     def procesar_comando(self, texto_usuario, lista_id=None):
         try:
+            pendiente = orden_pendiente(texto_usuario)
+            if pendiente is not None:
+                self.cambiar_estado("en_espera")
+                return pendiente
             interpretacion = self.interpretar(texto_usuario)
             if interpretacion.get("modulo") == "gmail" and interpretacion.get("accion") in {"leer", "borrador"}:
                 interpretacion["parametros"]["lista_id"] = lista_id

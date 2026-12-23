@@ -32,7 +32,7 @@ async def acceso_privado(request: Request, call_next):
         return JSONResponse({"detail": "Acceso privado."}, status_code=401)
     if request.method not in {"GET", "HEAD"} and request.headers.get("sec-fetch-site") == "cross-site":
         return JSONResponse({"detail": "Origen no permitido."}, status_code=403)
-    token = session.seleccionar(sid, crear=sid == "atajos") if sid and not publica else None
+    token = session.seleccionar(sid, crear=sid == "atajos", renovar=ruta != "/avisos") if sid and not publica else None
     if not publica and token is None:
         return JSONResponse({"detail": "Sesión vencida."}, status_code=401)
     try:

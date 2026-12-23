@@ -59,9 +59,30 @@ class PersonalTest(unittest.TestCase):
             anon.cookies.set("session", cookie)
             self.assertEqual(anon.get("/sesion").status_code, 401)
 
+    def test_avisos_api(self):
+        with TestClient(self.api.app, base_url="https://testserver") as anon:
+            self.assertEqual(anon.get("/avisos").status_code, 401)
+            self.assertEqual(anon.post("/pendientes", json={"titulo":"no"}).status_code, 401)
+        def cmd(texto):
+            return self.client.post("/comando", json={"texto":texto}).json()
+        self.assertEqual(cmd("Jarvis, recuérdame en 20 minutos llamar a Ana")["actualizar"],"avisos")
+        self.assertIn("llamar a Ana",cmd("¿Qué pendientes tengo?")["resultado"])
+        estado = self.client.get("/avisos").json()
+        self.assertFalse(estado["ajustes"]["trafico"])
+        self.assertEqual(len(estado["publica"]),87)
+        self.assertNotIn("private",str(estado))
+        tarea, = estado["pendientes"]
+        self.assertEqual(self.client.patch("/pendientes/"+tarea["id"],json={"accion":"completar"}).status_code,200)
+        self.assertIn("No tienes",cmd("mis pendientes")["resultado"])
+        self.assertTrue(self.client.delete("/pendientes/"+tarea["id"]).json()["ok"])
+        for datos in [{"dias":[]},{"llegada":"26:59"},{"margen":46},{"desde":"07:00"}]:
+            self.assertEqual(self.client.post("/avisos/ajustes",json=datos).status_code,422)
+        self.assertEqual(self.client.post("/pendientes",json={"titulo":"   "}).status_code,422)
+        self.assertEqual(self.client.post("/pendientes",json={"titulo":"hola","vence":"2000-01-01T13:00"}).status_code,422)
+
     def test_despliegue(self):
         with TestClient(self.api.app, base_url="https://testserver") as anon:
-            self.assertEqual(anon.get("/").json()["version"],"3.3")
+            self.assertEqual(anon.get("/").json()["version"],"3.4")
             page = anon.get("/web/")
             self.assertIn("frame-ancestors 'none'",page.headers["content-security-policy"])
             self.assertEqual(page.headers["cache-control"],"no-store")
@@ -133,6 +154,8 @@ class PersonalTest(unittest.TestCase):
             atajo.headers["Authorization"] = "Bearer " + self.key
             self.assertEqual(atajo.get("/sesion").status_code,200)
         import session
+        with patch("session.time.monotonic",return_value=session.time.monotonic()+1500):
+            self.assertEqual(self.client.get("/avisos").status_code,200)
         with patch("session.time.monotonic",return_value=session.time.monotonic()+1801):
             self.assertEqual(self.client.get("/sesion").status_code,401)
 

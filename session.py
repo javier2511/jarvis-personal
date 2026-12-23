@@ -25,7 +25,7 @@ _actual = ContextVar("conversacion", default=None)
 _INACTIVIDAD = 30 * 60
 
 
-def seleccionar(sid, crear=True):
+def seleccionar(sid, crear=True, renovar=True):
     ahora = time.monotonic()
     with _lock:
         for clave, sesion in list(_sesiones.items()):
@@ -36,7 +36,8 @@ def seleccionar(sid, crear=True):
         if sid not in _sesiones and len(_sesiones) >= 32:
             del _sesiones[min(_sesiones, key=lambda k: _sesiones[k].actividad)]
         sesion = _sesiones.setdefault(sid, Conversacion())
-        sesion.actividad = ahora
+        if renovar:
+            sesion.actividad = ahora
         return _actual.set(sesion)
 
 

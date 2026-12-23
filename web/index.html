@@ -17,10 +17,14 @@
   <script defer src="/web/hands-free.js"></script>
   <script defer src="/web/panels.js"></script>
   <script defer src="/web/install.js"></script>
+  <script defer src="/web/alerts.js"></script>
   <script defer src="/web/script.js"></script>
 </head>
 <body class="locked" data-state="idle">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="bell" viewBox="0 0 24 24"><path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 8H4c0-2 2-3 2-8M10 21h4M12 2v1"/></symbol>
+    <symbol id="route" viewBox="0 0 24 24"><circle cx="5" cy="6" r="3"/><circle cx="19" cy="18" r="3"/><path d="M8 6h9a3 3 0 0 1 0 6H7a3 3 0 0 0 0 6h9"/></symbol>
+    <symbol id="moon" viewBox="0 0 24 24"><path d="M20 15A9 9 0 0 1 9 3a9.2 9.2 0 1 0 11 12z"/></symbol>
     <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/></symbol>
     <symbol id="arrow" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
     <symbol id="brain" viewBox="0 0 24 24"><path d="M12 6a3.5 3.5 0 0 0-7 0v1a4 4 0 0 0-1 7 4 4 0 0 0 2 6 3.5 3.5 0 0 0 6-2V6a3.5 3.5 0 0 1 7 0v1a4 4 0 0 1 1 7 4 4 0 0 1-2 6 3.5 3.5 0 0 1-6-2M5 7q3 0 3 3m-4 4q3 0 3-2m12-5q-3 0-3 3m4 4q-3 0-3-2M9 16l3-2 3 2"/></symbol>
@@ -44,11 +48,12 @@
   <header>
     <div class="brand">
       <svg viewBox="0 0 42 44" aria-hidden="true"><path d="M4 24V12L21 2l17 10v20L21 42 5 32" stroke-width="2.6"/><path d="M14 13h14v15l-7 4-9-5" stroke-width="4"/></svg>
-      JARVIS <small>3.3</small>
+      JARVIS <small>3.4</small>
     </div>
     <div class="tools">
     <nav class="private">
       <span id="connection">En línea</span>
+      <button id="alerts" class="icon" aria-label="Centro de avisos" title="Centro de avisos"><svg><use href="#bell"/></svg><span id="badge" hidden></span></button>
       <button id="memory" aria-label="Memoria" title="Memoria"><svg><use href="#brain"/></svg><span>Memoria</span></button>
       <button id="volume" class="icon" aria-label="Silenciar voz" title="Silenciar voz"><svg><use href="#speaker"/></svg></button>
       <button id="logout" class="icon" aria-label="Cerrar sesión" title="Cerrar sesión"><svg><use href="#lock"/></svg></button>
@@ -121,6 +126,69 @@
     </form>
     <p id="notice" role="alert"></p>
   </main>
+  <dialog id="alertsDialog" aria-labelledby="alertsTitle">
+    <div class="chatHead">
+      <h2 id="alertsTitle"><svg><use href="#bell"/></svg>Centro de avisos</h2>
+      <button class="icon" id="closeAlerts" aria-label="Cerrar avisos"><svg><use href="#close"/></svg></button>
+    </div>
+    <div class="alert-tabs" aria-label="Secciones">
+      <button data-tab="inbox" aria-pressed="true">Avisos</button>
+      <button data-tab="tasks">Pendientes</button>
+      <button data-tab="options">Ajustes</button>
+    </div>
+    <p id="alertFeedback" role="status"></p>
+    <section id="inbox">
+      <div id="alertList"></div>
+      <div class="alert-actions">
+        <button id="newTask"><svg><use href="#add"/></svg>Nuevo pendiente</button>
+        <button id="configure">Configurar avisos</button>
+      </div>
+    </section>
+    <section id="tasks" hidden>
+      <form id="taskForm" class="alert-box">
+        <label>Pendiente<input id="taskTitle" type="text" autocomplete="off" maxlength="180" placeholder="¿Qué quieres recordar?" required></label>
+        <label>Aviso opcional · Hora de CDMX<input id="taskTime" type="datetime-local"></label>
+        <button class="primary"><svg><use href="#add"/></svg>Agregar pendiente</button>
+      </form>
+      <div id="taskList"></div>
+    </section>
+    <section id="options" hidden>
+      <div class="alert-box">
+        <strong>Este dispositivo</strong>
+        <p id="pushHelp">En iPhone, abre Jarvis desde la pantalla de inicio.</p>
+        <div class="alert-actions">
+          <button id="pushToggle" disabled>Activar notificaciones</button>
+          <button id="pushTest" hidden>Probar</button>
+        </div>
+      </div>
+      <form id="alertForm">
+        <p>Todos los horarios usan la hora de Ciudad de México.</p>
+        <div class="alert-box">
+          <label class="switch"><svg><use href="#route"/></svg>Tráfico al trabajo<input type="checkbox" name="trafico"></label>
+          <p>Reviso la ruta desde dos horas antes de tu llegada. Te aviso unos 10 min antes de salir. Google Routes puede generar cargos.</p>
+          <div class="alert-pair">
+            <label>Llegada<input type="time" name="llegada" required></label>
+            <label>Margen en minutos<input type="number" min="0" max="45" name="margen" required></label>
+          </div>
+          <div id="workDays" aria-label="Días de trabajo"></div>
+        </div>
+        <div class="alert-box">
+          <label class="switch"><svg><use href="#pulse"/></svg>Recuperación WHOOP<input type="checkbox" name="recuperacion"></label>
+          <p>Una sugerencia diaria si WHOOP ya tiene tu recuperación de hoy.</p>
+          <label>Consultar desde las<input type="time" name="lectura" required></label>
+        </div>
+        <div class="alert-box">
+          <label class="switch"><svg><use href="#moon"/></svg>Horario de silencio<input type="checkbox" name="silencio"></label>
+          <p>Los avisos siguen en tu bandeja. Al terminar el silencio envío solo los vigentes sin leer.</p>
+          <div class="alert-pair">
+            <label>Desde<input type="time" name="desde" required></label>
+            <label>Hasta<input type="time" name="hasta" required></label>
+          </div>
+        </div>
+        <button class="primary" id="saveAlerts" disabled>Guardar ajustes</button>
+      </form>
+    </section>
+  </dialog>
   <dialog id="drawer" aria-labelledby="memoryTitle">
     <div class="chatHead">
       <h2 id="memoryTitle"><svg><use href="#brain"/></svg>Memoria</h2>
