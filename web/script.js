@@ -67,6 +67,7 @@ function lock() {
   stopMicrophones();
   cancelSpeech?.();
   name = '';
+  Studio.clear();
   Day.clear();
   Alerts.clear();
   Panels.clear();
@@ -99,7 +100,7 @@ async function api(url, method='GET', data, signal) {
     lock();
     throw new Error(url === '/acceso' ? 'Clave incorrecta.' : 'Inicia sesión para continuar.');
   }
-  if (!response.ok && (url === '/memoria' || url.startsWith('/avisos') || url.startsWith('/pendientes') || url.startsWith('/contexto'))) {
+  if (!response.ok && (url === '/memoria' || url.startsWith('/voz/') || url.startsWith('/car/') || url.startsWith('/avisos') || url.startsWith('/pendientes') || url.startsWith('/contexto'))) {
     const error = await response.json();
     if (typeof error.detail === 'string') throw new Error(error.detail);
   }
@@ -109,7 +110,7 @@ async function api(url, method='GET', data, signal) {
     if (url !== '/salir') idleTimer = setTimeout(lock,30*60*1000);
   }
   if (url === '/voz/continua') return response.body;
-  return url === '/voz' ? response.blob() : response.json();
+  return ['/voz','/voz/muestra'].includes(url) ? response.blob() : response.json();
 }
 
 function message(text, user=false) {
@@ -141,6 +142,7 @@ async function openSession() {
   setState('idle');
   Panels.update();
   Alerts.start();
+  Studio.start();
 }
 
 $('home').onclick = () => {

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import logging
 import re
 import secrets
 from html import escape
@@ -9,7 +10,7 @@ from pathlib import Path
 from typing import Any, Dict
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import Response, FileResponse, HTMLResponse, RedirectResponse, StreamingResponse
 from starlette.background import BackgroundTask
 from fastapi.staticfiles import StaticFiles
 from openai import OpenAI
@@ -26,7 +27,8 @@ from services.calendar_service import CalendarService
 from services.gmail_service import GmailService
 from services.spotify_service import SpotifyService
 from services.preference_service import normalizar
-from services.tts_service import TTSService
+from services.tts_service import TTSService, PerfilVoz
+from services import car_voice_service as coche
 from services.whoop_service import WhoopService
 from services.routine_service import RoutineService
 
@@ -35,7 +37,7 @@ from services.routine_service import RoutineService
 # APLICACIÓN Y SERVICIOS
 # -----------------------------------------------------------------------------
 
-app = FastAPI(title="Jarvis API", version="3.5", lifespan=alerts.ciclo)
+app = FastAPI(title="Jarvis API", version="3.5.1", lifespan=alerts.ciclo)
 app.middleware("http")(personal.acceso_privado)
 app.include_router(personal.router)
 app.include_router(alerts.router)
@@ -369,6 +371,58 @@ def ejecutar_accion_despues(datos: AccionPosterior) -> Dict[str, Any]:
 # -----------------------------------------------------------------------------
 # CAR MODE
 # -----------------------------------------------------------------------------
+
+
+@app.get("/voz/perfil")
+def opciones_voz():
+    return coche.estado()
+
+
+def mp3(datos, motor="guardado"):
+    return Response(datos, media_type="audio/mpeg", headers={
+        "Content-Disposition": 'attachment; filename="Jarvis-CarPlay.mp3"', "X-Motor-Voz": motor})
+
+
+@app.post("/voz/muestra")
+async def muestra_voz(perfil: PerfilVoz):
+    try:
+        audio, motor = await coche.muestra(perfil, tts)
+    except Exception as exc:
+        logging.warning("Muestra de voz no disponible (%s)", type(exc).__name__)
+        raise HTTPException(503, "No pude generar esta voz. Inténtalo de nuevo.")
+    return mp3(audio, motor)
+
+
+@app.post("/voz/perfil")
+def guardar_voz(perfil: PerfilVoz):
+    if not coche.guardar(perfil):
+        raise HTTPException(409, "Primero escucha la muestra.")
+    return coche.estado()
+
+
+@app.post("/car/enlace")
+def activar_enlace():
+    clave = coche.emitir_clave()
+    if not clave:
+        raise HTTPException(409, "Guarda tu voz antes de crear el enlace.")
+    return {"clave": clave}
+
+
+@app.delete("/car/enlace")
+def eliminar_enlace():
+    coche.revocar()
+    return {"ok": True}
+
+
+@app.post("/car/conectar")
+@app.post("/car/desconectar")
+def enlace_atajos(request: Request):
+    conectar = request.url.path == "/car/conectar"
+    try:
+        audio = coche.evento(request.headers.get("x-jarvis-car"), conectar)
+    except PermissionError:
+        raise HTTPException(401, "Falta la clave de CarPlay o ya no está activa.")
+    return mp3(audio) if conectar else {"ok": True}
 
 
 @app.get("/car/start")

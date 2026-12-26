@@ -19,6 +19,7 @@
   <script defer src="/web/panels.js"></script>
   <script defer src="/web/install.js"></script>
   <script defer src="/web/alerts.js"></script>
+  <script defer src="/web/studio.js"></script>
   <script defer src="/web/script.js"></script>
 </head>
 <body class="locked" data-state="idle">
@@ -50,7 +51,7 @@
   <header>
     <div class="brand">
       <svg viewBox="0 0 42 44" aria-hidden="true"><path d="M4 24V12L21 2l17 10v20L21 42 5 32" stroke-width="2.6"/><path d="M14 13h14v15l-7 4-9-5" stroke-width="4"/></svg>
-      JARVIS <small>3.5</small>
+      JARVIS <small>3.5.1</small>
     </div>
     <div class="tools">
     <nav class="private">
@@ -214,6 +215,7 @@
       <h2 id="memoryTitle"><svg><use href="#brain"/></svg>Memoria</h2>
       <button class="icon" id="dismiss" aria-label="Cerrar memoria"><svg><use href="#close"/></svg></button>
     </div>
+    <button id="openStudio"><svg><use href="#speaker"/></svg>Voz y CarPlay<svg><use href="#corner"/></svg></button>
     <fieldset id="tones">
       <legend>Personalidad</legend>
       <div role="group" aria-label="Tono de Jarvis">
@@ -236,6 +238,78 @@
     <label class="preference"><input type="checkbox" id="preference"> Guardar como preferencia</label>
     <p id="feedback" role="status"></p>
     <div id="facts"></div>
+  </dialog>
+  <dialog id="studio" aria-labelledby="studioTitle">
+    <div class="chatHead">
+      <h2 id="studioTitle"><svg><use href="#speaker"/></svg>Voz y CarPlay</h2>
+      <button class="icon" id="closeStudio" aria-label="Cerrar voz y CarPlay"><svg><use href="#close"/></svg></button>
+    </div>
+    <div class="alert-tabs studio-tabs">
+      <button id="showVoices" aria-pressed="true">Voz de Jarvis</button>
+      <button id="showCar" aria-pressed="false">CarPlay</button>
+    </div>
+    <p id="studioFeedback" role="status"></p>
+    <section id="voiceLab">
+      <div id="profiles" aria-label="Voces de IA" role="group">
+        <button data-profile="cedar"><i aria-hidden="true"></i><span><strong>Cedar</strong><small>Grave, cálida y serena</small></span></button>
+        <button data-profile="ash"><i aria-hidden="true"></i><span><strong>Ash</strong><small>Sobria y precisa</small></span></button>
+        <button data-profile="verse"><i aria-hidden="true"></i><span><strong>Verse</strong><small>Expresiva y cercana</small></span></button>
+      </div>
+      <h3>Ritmo</h3>
+      <div class="alert-tabs" id="tempos">
+        <button data-tempo="pausado">Pausado</button><button data-tempo="natural">Natural</button><button data-tempo="agil">Ágil</button>
+      </div>
+      <div class="alert-card">
+        <div class="alert-tag">Saludo de CarPlay</div>
+        <p id="sampleScript"></p>
+        <button class="primary" id="listenPreview" disabled>Escuchar muestra</button>
+        <audio id="samplePlayer" controls hidden preload="none"></audio>
+        <div id="saveSample" hidden>
+          <button class="primary" id="useVoice">Usar esta voz</button>
+          <a download="Jarvis-CarPlay.mp3" id="downloadVoice">Guardar saludo MP3</a>
+        </div>
+      </div>
+      <p>Voz generada por IA. Cada combinación se prepara una vez y puede generar un cargo de API. Al guardar, se aplica al chat, a manos libres y al saludo en línea.</p>
+    </section>
+    <section id="carLab" hidden>
+      <div class="alert-box">
+        <div class="alert-tag">Estado del enlace</div>
+        <strong id="linkState"></strong>
+        <p id="carSeen"></p>
+        <div class="alert-actions">
+          <button id="pairCar" disabled>Crear clave de coche</button>
+          <button id="refreshCar">Actualizar</button>
+          <button id="unlinkCar" hidden>Revocar</button>
+        </div>
+        <div id="carSecret" hidden>
+          <p>Solo se muestra una vez. Pégala en el encabezado del atajo. No compartas el atajo.</p>
+          <button class="primary" id="copySecret">Copiar clave de coche</button>
+          <button id="revealCar">Mostrar clave</button>
+          <code id="keyCar" hidden></code>
+        </div>
+      </div>
+      <h3>Atajo «Jarvis a bordo»</h3>
+      <p>Configúralo con el coche estacionado. Desactiva temporalmente la automatización anterior para evitar dos saludos.</p>
+      <ol>
+        <li>Abre <b>Atajos → +</b> y nómbralo <b>Jarvis a bordo</b>. Agrega <b>Esperar</b> y elige 3 segundos.</li>
+        <li>Agrega <b>Obtener contenido de URL</b>. Pega esta dirección y selecciona el método <b>POST</b>.
+          <code id="connectUrl"></code><button class="copyCar" data-copy="connectUrl">Copiar dirección</button>
+        </li>
+        <li>En <b>Encabezados</b> agrega <code>X-Jarvis-Car</code> como nombre y pega la clave de coche como valor, sin prefijo. Deja el cuerpo vacío. Usa solo la clave del coche.</li>
+        <li>Agrega <b>Reproducir sonido</b>. Selecciona como entrada el resultado de la petición anterior. Si no lo seleccionas podrías oír el sonido predeterminado.</li>
+        <li>Ejecútalo manualmente con el iPhone desbloqueado. Permite el acceso al dominio y comprueba que se oiga la voz.</li>
+        <li>En <b>Automatización → + → CarPlay</b> elige <b>Se conecta → Ejecutar inmediatamente</b> y selecciona el atajo. Conecta el coche para probarlo.</li>
+      </ol>
+      <details><summary>Al desconectar</summary>
+        <p>Duplica el atajo, llámalo «Salir del coche», quita la espera y la reproducción. Conserva el encabezado y POST, cambia la dirección y asígnalo a CarPlay → Se desconecta.</p>
+        <code id="endUrl"></code><button class="copyCar" data-copy="endUrl">Copiar dirección de salida</button>
+      </details>
+      <details><summary>Si no escuchas el saludo</summary>
+        <p>Pulsa Actualizar arriba. Si cambió la hora, Jarvis recibió la petición. Revisa el volumen multimedia, la salida de audio y prueba una espera de 5 segundos. Si no cambió, revisa que el atajo se ejecute, la dirección, POST, el encabezado y la conexión a internet.</p>
+        <p>Para probar sin red, guarda el MP3 en Archivos → En mi iPhone. Crea otro atajo con Esperar → Archivo (elige ese MP3) → Reproducir sonido. Esta opción solo reproduce el saludo.</p>
+      </details>
+      <p>La conexión activa el modo conducción en la sesión de Atajos. El saludo no abre el micrófono ni inicia música. La clave solo sirve para conectar y desconectar.</p>
+    </section>
   </dialog>
   <dialog id="installDialog" aria-labelledby="installTitle">
     <div class="chatHead"><img src="/web/apple-touch-icon.png" alt="" width="60" height="60">

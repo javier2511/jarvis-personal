@@ -127,9 +127,70 @@ class PersonalTest(unittest.TestCase):
             with patch("session.time.monotonic",return_value=session.time.monotonic()+301):
                 self.assertFalse(self.client.get("/contexto").json()["agenda_completa"])
 
+    def test_carplay_enlace_aislado(self):
+        import session
+        from services.tts_service import perfil_actual
+        from unittest.mock import AsyncMock
+        from services.alert_service import Avisos
+        from tempfile import TemporaryDirectory
+
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        base = Avisos(Path(tmp.name)/"prueba.sqlite3")
+        for nombre in ["services.car_voice_service.almacen", "services.tts_service.almacen"]:
+            m = patch(nombre,return_value=base)
+            m.start()
+            self.addCleanup(m.stop)
+        audio = b"MP3 simulado"
+        perfil = {"voz":"ash","ritmo":"natural"}
+        with TestClient(self.api.app,base_url="https://testserver") as telefono, \
+                patch.object(self.api.tts, "mp3", new_callable=AsyncMock,return_value=audio) as voz:
+            for url in ["/car/enlace","/car/conectar","/car/desconectar","/voz/muestra","/voz/perfil"]:
+                self.assertEqual(telefono.post(url,json=perfil).status_code,401)
+            self.assertEqual(self.client.post("/car/conectar").status_code,401)
+            self.assertEqual(self.client.post("/car/enlace").status_code,409)
+            self.assertEqual(self.client.post("/voz/perfil",json=perfil).status_code,409)
+            for datos in [{"voz":"desconocida"}, {"ritmo":"doble"}, {"texto":"otra lectura"}]:
+                self.assertEqual(self.client.post("/voz/muestra",json=datos).status_code,422)
+            for _ in range(2):
+                muestra = self.client.post("/voz/muestra",json=perfil)
+                self.assertEqual(muestra.content, audio)
+                self.assertEqual(muestra.headers["cache-control"],"no-store")
+            self.assertEqual(self.client.post("/voz/perfil",json=perfil).json()["perfil"],perfil)
+            self.assertEqual(perfil_actual().voz,"ash")
+            clave = self.client.post("/car/enlace").json()["clave"]
+            telefono.headers["X-Jarvis-Car"] = clave
+            telefono.headers["Authorization"] = "Bearer "+clave
+            for url in ("/sesion","/memoria","/voz/perfil","/avisos"):
+                self.assertEqual(telefono.get(url).status_code,401)
+            self.assertEqual(telefono.post("/voz",json={"texto":"hola"}).status_code,401)
+            with patch.object(self.api.routine_service,"modo_conduccion") as rutina:
+                for _ in range(2):
+                    res = telefono.post("/car/conectar")
+                    self.assertEqual(res.content, audio)
+                    self.assertEqual(res.headers["content-type"],"audio/mpeg")
+                rutina.assert_not_called()
+                voz.assert_awaited_once()
+            token = session.seleccionar("atajos")
+            try:
+                self.assertTrue(session.obtener_contexto()["conduciendo"])
+                self.assertTrue(telefono.post("/car/desconectar").json()["ok"])
+                self.assertFalse(session.obtener_contexto()["conduciendo"])
+            finally:
+                session.liberar(token)
+            info = self.client.get("/voz/perfil")
+            self.assertNotIn(clave,info.text)
+            self.assertEqual(info.json()["evento"],"desconectar")
+            nueva = self.client.post("/car/enlace").json()["clave"]
+            self.assertEqual(telefono.post("/car/conectar").status_code,401)
+            telefono.headers["X-Jarvis-Car"] = nueva
+            self.assertEqual(telefono.post("/car/desconectar").status_code,200)
+            self.assertEqual(self.client.delete("/car/enlace").status_code,200)
+            self.assertEqual(telefono.post("/car/conectar").status_code,401)
+
     def test_despliegue(self):
         with TestClient(self.api.app, base_url="https://testserver") as anon:
-            self.assertEqual(anon.get("/").json()["version"],"3.5")
+            self.assertEqual(anon.get("/").json()["version"],"3.5.1")
             page = anon.get("/web/")
             self.assertIn("frame-ancestors 'none'",page.headers["content-security-policy"])
             self.assertEqual(page.headers["cache-control"],"no-store")

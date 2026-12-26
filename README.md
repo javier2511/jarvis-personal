@@ -1,13 +1,30 @@
-# Jarvis personal · versión 3.5
+# Jarvis personal · versión 3.5.1
 
 La página está en `/web/`. La ruta `/` responde con el estado de la API.
+
+## Voz y CarPlay en la versión 3.5.1
+
+En **Memoria → Voz y CarPlay** o /web/#voz, elige Cedar, Ash o Verse, ajusta el ritmo y escucha la muestra antes de guardar. El perfil inicial es Cedar a velocidad natural. El chat y la conversación continua sintetizan el texto con el perfil elegido. La voz es de IA. OpenAI Realtime puede variar algunas palabras, así que revisa el texto en pantalla si la precisión es importante. Los comandos siguen pasando por el procesamiento de Jarvis. El sintetizador recibe el texto ya preparado y no tiene herramientas. La app no envía un micrófono abierto a Realtime.
+
+El modelo por defecto es gpt-realtime-2.1-mini. JARVIS_REALTIME_MODEL permite configurar otro modelo de Realtime compatible. Si falla antes del primer bloque de sonido, se intenta el modelo anterior gpt-4o-mini-tts mientras siga disponible. La generación consume API. Se conservan en SQLite el perfil y los saludos fijos preparados, uno por combinación de voz y ritmo. En el coche se reproduce el saludo ya guardado, sin consultas de WHOOP ni reproducción automática de Spotify.
+
+### Atajo «Jarvis a bordo»
+
+1. Haz la prueba con el vehículo estacionado. En Jarvis escucha una muestra, pulsa **Usar esta voz** y ve a **CarPlay → Crear clave de coche**. La clave solo se muestra una vez. Si ya existe y la sustituyes, actualiza los atajos.
+2. En Atajos del iPhone crea «Jarvis a bordo». Agrega **Esperar** durante tres segundos.
+3. Añade **Obtener contenido de URL** con la dirección de conexión que copia Jarvis. El método es POST, sin cuerpo. En **Encabezados** pon X-Jarvis-Car como nombre y la clave del coche como valor sin prefijo. Esta clave solo permite conectar y desconectar. Evita compartir el atajo. Usa tu propio dominio HTTPS.
+4. Añade **Reproducir sonido** y selecciona la salida de **Obtener contenido de URL**. Prueba el atajo manualmente, con el iPhone desbloqueado. Acepta el acceso al dominio. En Jarvis toca **Actualizar** en la sección CarPlay para ver la última petición recibida.
+5. Desactiva temporalmente la automatización anterior. En Atajos, crea la automatización personal **CarPlay → Se conecta → Ejecutar inmediatamente** y elige «Jarvis a bordo». Para apagar el modo conducción, duplica el atajo, deja solo la petición con la dirección de desconexión y asígnala a **CarPlay → Se desconecta**.
+6. Si se actualiza la hora en Jarvis pero no se oye la voz, revisa la salida de audio, el volumen multimedia y prueba esperar cinco segundos. Si no llega la petición, revisa el disparador, los permisos, POST, el encabezado y la red. Como alternativa sin red, descarga el saludo MP3 en Archivos → En mi iPhone y usa Esperar → Archivo → Reproducir sonido. Este atajo local no modifica el modo conducción ni actualiza la hora de conexión.
+
+Los nuevos endpoints POST /car/conectar y POST /car/desconectar requieren siempre la clave de coche. El primero devuelve audio/mpeg, el segundo un acuse JSON. El modo se aplica a la sesión de Atajos del servidor, que caduca tras 30 minutos sin actividad o al reiniciarse. La hora indica que Jarvis recibió la solicitud. Solo desde el coche se puede confirmar la reproducción. Se mantienen /car/start y /accion-despues para las automatizaciones anteriores. La instalación y el disparador personal requieren el iPhone. La web no es una aplicación nativa de CarPlay y no activa escucha permanente al bloquear la pantalla.
 
 ## Antes de publicar
 
 - Mantén el repositorio privado y revisa el historial antiguo de Git. El ZIP de la aplicación web excluye los archivos personales. Las reglas de `.gitignore` solo protegen archivos nuevos. Cambiar la visibilidad o borrar archivos de la versión actual no elimina copias existentes.
 - Conserva las variables de tu instalación y haz una copia del volumen de datos antes de actualizar. Prueba en un servicio independiente con sus propias claves y datos de prueba. Usa HTTPS y un solo proceso de Uvicorn con una réplica.
 - Configura **JARVIS_ACCESS_KEY** en las variables del servicio. Genera un valor aleatorio con `python -c "import secrets; print(secrets.token_urlsafe(32))"` y guárdalo en tu gestor de contraseñas. Usa otro valor independiente para **SESSION_SECRET**. No subas los valores al repositorio. Sin la nueva clave la aplicación no arranca.
-- La clave da acceso completo. En Atajos de iPhone, incluye el encabezado `Authorization: Bearer TU_CLAVE` en cada petición a tu dominio de Jarvis, incluidas las de CarPlay. No compartas el atajo ni envíes la clave a terceros. Rota la clave y reinicia el servicio si se divulga.
+- La clave da acceso completo. Solo en los atajos antiguos o de acceso completo, incluye el encabezado `Authorization: Bearer TU_CLAVE` en cada petición a tu dominio de Jarvis, excepto las dos rutas nuevas que usan la clave de coche. No compartas el atajo ni envíes la clave a terceros. Rota la clave y reinicia el servicio si se divulga.
 - Para la instalación actual también se necesitan `OPENAI_API_KEY`, `GOOGLE_ROUTES_API_KEY`, `GNEWS_API_KEY`, `WHOOP_CLIENT_ID`, `WHOOP_CLIENT_SECRET`, `WHOOP_REDIRECT_URI`, `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` y `SPOTIFY_REDIRECT_URI`. Configura `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` y `GOOGLE_REDIRECT_URI` para Calendar y Gmail. Comprueba que `JARVIS_MODEL` y `BRIEFING_MODEL` sean modelos disponibles en tu cuenta.
 - Monta un volumen privado persistente en `/app/data`. Revisa `JARVIS_MEMORY_PATH` (por defecto `/app/data/jarvis_memory.json`), `WHOOP_TOKEN_PATH`, `SPOTIFY_CACHE_PATH` y `GOOGLE_TOKEN_PATH`. Para Google, el valor predeterminado es `token.json` en el directorio de trabajo. Conserva los archivos anteriores al modificar las rutas.
 - Instala con `python -m pip install -r requirements.txt`. El Procfile ejecuta `uvicorn api:app --host 0.0.0.0 --port $PORT`. Para pruebas locales usa HTTPS o localhost por las cookies seguras y los permisos de micrófono. Carga las variables en el entorno o en un archivo local `.env`.
