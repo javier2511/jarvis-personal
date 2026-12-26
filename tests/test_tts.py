@@ -14,11 +14,12 @@ class TestVoces(unittest.IsolatedAsyncioTestCase):
             canal.recv = AsyncMock(side_effect=[
                 SimpleNamespace(type="session.created"),
                 SimpleNamespace(type="response.output_audio.delta",delta=base64.b64encode(b"\0"*48000)),
+                SimpleNamespace(type="response.output_audio_transcript.done",transcript="¡Probando la voz!"),
                 SimpleNamespace(type="response.done",response=SimpleNamespace(status="completed")),
             ])
             perfil = voz.PerfilVoz(voz="ash",ritmo="pausado")
             motores = set()
-            salida = await voz.TTSService().mp3("Probando la voz",perfil,motores)
+            salida = await voz.TTSService().mp3("Probando la voz",perfil,motores,verificar=True)
             self.assertEqual(motores,{"realtime"})
             self.assertGreater(len(salida),5000)
             self.assertEqual(salida[0],255)
@@ -29,6 +30,19 @@ class TestVoces(unittest.IsolatedAsyncioTestCase):
             respuesta = canal.send.await_args_list[1].args[0]["response"]
             self.assertEqual(respuesta["tools"],[])
             self.assertIn("Probando la voz", respuesta["input"][0]["content"][0]["text"])
+
+    async def test_rechaza_saludo_repetido(self):
+        with patch.object(voz, "AsyncOpenAI") as cliente:
+            cliente.return_value.__aenter__.return_value = MagicMock()
+            canal = cliente.return_value.__aenter__.return_value.realtime.connect.return_value.__aenter__.return_value
+            canal.send = AsyncMock()
+            canal.recv = AsyncMock(side_effect=[
+                SimpleNamespace(type="response.output_audio.delta",delta=base64.b64encode(bytes(48000))),
+                SimpleNamespace(type="response.output_audio_transcript.done",transcript="Hola. Hola, Javier."),
+                SimpleNamespace(type="response.done",response=SimpleNamespace(status="completed")),
+            ])
+            with self.assertRaises(voz.LecturaDistinta):
+                await voz.TTSService().mp3("Hola, Javier.",voz.PerfilVoz(),verificar=True)
 
     async def test_respaldo_antes_de_hablar(self):
         async def falla(*args):

@@ -27,7 +27,7 @@ from services.calendar_service import CalendarService
 from services.gmail_service import GmailService
 from services.spotify_service import SpotifyService
 from services.preference_service import normalizar
-from services.tts_service import TTSService, PerfilVoz
+from services.tts_service import LecturaDistinta, TTSService, PerfilVoz
 from services import car_voice_service as coche
 from services.whoop_service import WhoopService
 from services.routine_service import RoutineService
@@ -387,6 +387,8 @@ def mp3(datos, motor="guardado"):
 async def muestra_voz(perfil: PerfilVoz):
     try:
         audio, motor = await coche.muestra(perfil, tts)
+    except LecturaDistinta:
+        raise HTTPException(503, "La voz cambió el saludo. No guardé esa toma. Prueba de nuevo.")
     except Exception as exc:
         logging.warning("Muestra de voz no disponible (%s)", type(exc).__name__)
         raise HTTPException(503, "No pude generar esta voz. Inténtalo de nuevo.")

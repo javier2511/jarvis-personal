@@ -4,6 +4,8 @@ import base64
 import json
 import logging
 import os
+import re
+import unicodedata
 from contextlib import aclosing
 from pathlib import Path
 from typing import Literal
@@ -45,7 +47,16 @@ def instrucciones(perfil):
     return PAUTA + " " + ESTILOS[perfil.voz]
 
 
-async def realtime(texto, perfil):
+def palabras(texto):
+    base = unicodedata.normalize("NFD", texto.casefold())
+    return re.findall(r"\w+", "".join(c for c in base if not unicodedata.combining(c)))
+
+
+class LecturaDistinta(RuntimeError):
+    """La transcripción del saludo no corresponde con el guion."""
+
+
+async def realtime(texto, perfil, verificar=False):
     """Sesión aislada, sin micrófono ni herramientas. Finaliza al interrumpir la lectura."""
     salida = {"format": {"type": "audio/pcm", "rate": 24000},
               "voice": perfil.voz, "speed": RITMOS[perfil.ritmo]}
@@ -62,6 +73,7 @@ async def realtime(texto, perfil):
                 "type": "realtime", "output_modalities": ["audio"], "audio": {"output": salida}}})
             await canal.send({"type": "response.create", "response": respuesta})
             recibido = False
+            transcripciones = []
             while True:
                 evento = await asyncio.wait_for(canal.recv(), timeout=15)
                 if evento.type == "response.output_audio.delta":
@@ -69,9 +81,13 @@ async def realtime(texto, perfil):
                     if bloque:
                         recibido = True
                         yield bloque
+                elif evento.type == "response.output_audio_transcript.done" and verificar:
+                    transcripciones.append(evento.transcript)
                 elif evento.type == "response.done":
                     if not recibido or evento.response.status != "completed":
                         raise RuntimeError("Lectura interrumpida.")
+                    if verificar and palabras(" ".join(transcripciones)) != palabras(texto):
+                        raise LecturaDistinta()
                     return
                 elif evento.type == "error":
                     # Nunca incluir el texto del usuario ni el contenido completo del evento.
@@ -91,11 +107,11 @@ async def compatibilidad(texto, perfil):
 
 
 class TTSService:
-    async def transmitir(self, texto, perfil=None, motores=None):
+    async def transmitir(self, texto, perfil=None, motores=None, verificar=False):
         perfil = perfil or perfil_actual()
         iniciado = False
         try:
-            async with aclosing(realtime(texto, perfil)) as flujo:
+            async with aclosing(realtime(texto, perfil, verificar)) as flujo:
                 async for bloque in flujo:
                     iniciado = True
                     if motores is not None:
@@ -111,7 +127,7 @@ class TTSService:
                         motores.add("respaldo")
                     yield bloque
 
-    async def mp3(self, texto, perfil=None, motores=None):
+    async def mp3(self, texto, perfil=None, motores=None, verificar=False):
         codificador = lameenc.Encoder()
         codificador.set_bit_rate(96)
         codificador.set_in_sample_rate(24000)
@@ -119,7 +135,7 @@ class TTSService:
         codificador.set_quality(2)
         salida = bytearray()
         resto = b""
-        async with aclosing(self.transmitir(texto, perfil, motores)) as flujo:
+        async with aclosing(self.transmitir(texto, perfil, motores, verificar)) as flujo:
             async for bloque in flujo:
                 pcm = resto + bloque
                 fin = len(pcm) - len(pcm) % 2

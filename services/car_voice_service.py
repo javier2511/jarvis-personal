@@ -14,7 +14,9 @@ def saludo():
 
 
 def identificador(perfil):
-    return "saludo_v1_" + perfil.voz + "_" + perfil.ritmo
+    # Renovar la toma original de Verse, que repetía parte del saludo.
+    version = "v2" if perfil.voz == "verse" else "v1"
+    return f"saludo_{version}_{perfil.voz}_{perfil.ritmo}"
 
 
 def estado():
@@ -36,7 +38,7 @@ async def muestra(perfil, tts):
         if fila:
             return fila[0], "guardado"
     motores = set()
-    audio = await tts.mp3(saludo(), perfil, motores)
+    audio = await tts.mp3(saludo(), perfil, motores, verificar=True)
     motor = "realtime" if "realtime" in motores else "respaldo"
     with almacen().db() as db:
         db.execute("INSERT OR IGNORE INTO config VALUES(?,?)", (clave, audio))
