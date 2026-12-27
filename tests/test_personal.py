@@ -277,7 +277,7 @@ class PersonalTest(unittest.TestCase):
 
     def test_despliegue(self):
         with TestClient(self.api.app, base_url="https://testserver") as anon:
-            self.assertEqual(anon.get("/").json()["version"],"3.5.3")
+            self.assertEqual(anon.get("/").json()["version"],"3.5.4")
             page = anon.get("/web/")
             self.assertIn("frame-ancestors 'none'",page.headers["content-security-policy"])
             self.assertEqual(page.headers["cache-control"],"no-store")
@@ -345,6 +345,73 @@ class PersonalTest(unittest.TestCase):
         sp.devices.return_value = {"devices":[self.alexa,self.iphone]}
         sp.current_playback.return_value = {"device":self.alexa,"is_playing":True}
         return sp
+
+    def test_iphone_solo_en_reproduccion_actual(self):
+        sp = self.spotify_simulado()
+        sp.devices.return_value = {"devices":[self.alexa]}
+        sp.current_playback.return_value = {"device":dict(self.iphone,is_active=True)}
+        datos = self.client.get("/spotify/iphone").json()
+        self.assertEqual(datos["estado"],"disponible")
+        self.assertTrue(datos["telefonos"][0]["activo"])
+        self.assertFalse(datos["vinculado"])
+        self.assertEqual(len(datos["telefonos"]),1)
+        sp.start_playback.assert_not_called()
+        self.comando("Reanuda mi música en Spotify")
+        sp.start_playback.assert_called_once_with(device_id="apple-id")
+
+    def test_iphone_diagnostico_y_restricciones(self):
+        sp = self.spotify_simulado()
+        sp.current_playback.return_value = None
+        for dispositivos,estado in [([], "vacio"), ([self.alexa], "otros"),
+                                     ([dict(self.iphone,id=None)], "sin_identificador"),
+                                     ([dict(self.iphone,is_restricted=True)], "restringido")]:
+            sp.devices.return_value = {"devices":dispositivos}
+            r = self.client.get("/spotify/iphone").json()
+            self.assertEqual(r["estado"],estado)
+            self.assertTrue(r["aviso"])
+            self.assertEqual(r["telefonos"],[])
+        sp.current_playback.return_value = {"device":self.iphone}
+        self.assertEqual(self.client.get("/spotify/iphone").json()["estado"],"restringido")
+        sp.devices.return_value = {"devices":[self.alexa]}
+        sp.current_playback.return_value = {"device":dict(self.alexa,name="iPhone",type="Unknown")}
+        self.assertFalse(self.client.get("/spotify/iphone").json()["telefonos"])
+        sp.start_playback.assert_not_called()
+
+    def test_busqueda_en_segundo_plano_privada_sin_reproducir(self):
+        import asyncio
+        sp = self.spotify_simulado()
+        ruta = "/spotify/iphone/buscar"
+        with TestClient(self.api.app,base_url="https://testserver") as anon:
+            self.assertEqual(anon.post(ruta).status_code,401)
+            self.assertEqual(anon.get("/spotify/cuenta").status_code,401)
+        sp.current_user.return_value = {"display_name":"Prueba", "email":"oculto", "id":"privado"}
+        self.assertEqual(self.client.get("/spotify/cuenta").json(),{"nombre":"Prueba"})
+        sp.devices.return_value = {"devices":[]}
+        sp.current_playback.return_value = {"device":dict(self.iphone,is_active=True)}
+        servicio = self.api.spotify_service
+        async def buscar():
+            self.assertTrue((await self.api.buscar_iphone())["buscando"])
+            tarea = servicio.busqueda
+            await self.api.buscar_iphone()
+            self.assertIs(tarea,servicio.busqueda)
+            await asyncio.wait_for(tarea,2)
+        asyncio.run(buscar())
+        self.assertFalse(servicio.buscando())
+        self.assertTrue(self.client.get("/spotify/iphone").json()["telefonos"][0]["elegido"])
+        sp.current_playback.return_value = {"device":dict(self.iphone,id="otro",is_active=True)}
+        datos=servicio.configurar_iphone(detectar_activo=True)
+        self.assertFalse(datos["telefonos"][0]["elegido"])
+        sp.start_playback.assert_not_called()
+        sp.transfer_playback.assert_not_called()
+
+    def test_spotify_permiso_denegado_sin_mostrar_detalles(self):
+        from spotipy.exceptions import SpotifyException
+        sp = self.spotify_simulado()
+        sp.devices.side_effect = SpotifyException(403,-1,"privado")
+        r = self.client.get("/spotify/iphone")
+        self.assertEqual(r.status_code,503)
+        self.assertIn("permisos",r.json()["detail"])
+        self.assertNotIn("privado",r.text)
 
     def test_iphone_antes_que_alexa_incluso_en_busqueda(self):
         sp = self.spotify_simulado()

@@ -38,7 +38,7 @@ from services.routine_service import RoutineService
 # APLICACIÓN Y SERVICIOS
 # -----------------------------------------------------------------------------
 
-app = FastAPI(title="Jarvis API", version="3.5.3", lifespan=alerts.ciclo)
+app = FastAPI(title="Jarvis API", version="3.5.4", lifespan=alerts.ciclo)
 app.middleware("http")(personal.acceso_privado)
 app.include_router(personal.router)
 app.include_router(access.router)
@@ -480,12 +480,28 @@ class TelefonoSpotify(BaseModel):
     clave: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
+@app.get("/spotify/cuenta")
+def cuenta_spotify():
+    # Solo para comprobar que el iPhone y Jarvis usan la misma cuenta.
+    try:
+        nombre = spotify_service.cliente().current_user().get("display_name")
+    except Exception:
+        nombre = None
+    return {"nombre": nombre}
+
+
 @app.get("/spotify/iphone")
 def telefonos_spotify():
     try:
         return spotify_service.configurar_iphone()
     except DestinoSpotify as error:
         raise HTTPException(503, str(error)) from error
+
+
+@app.post("/spotify/iphone/buscar")
+async def buscar_iphone():
+    spotify_service.buscar_en_segundo_plano()
+    return {"buscando": True}
 
 
 @app.post("/spotify/iphone")
@@ -542,7 +558,7 @@ def spotify_callback(
             ">
                 <h1>Spotify conectado</h1>
                 <p>Ya puedes regresar a Jarvis.</p>
-                <a href="/web/" style="color:#25dfff;">
+                <a href="/web/#spotify" style="color:#25dfff;">
                     Volver a Jarvis
                 </a>
             </body>

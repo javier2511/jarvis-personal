@@ -97,7 +97,10 @@ receive the data necessary to complete your requests. Personal data is not sold.
 <p>Jarvis checks available Spotify devices before sending playback commands. It
 stores a digest of the selected phone's Spotify device ID on the server to
 identify it on future requests. You can choose a different phone in settings.
-Spotify controls the actual audio route on the phone.</p>
+The phone settings show the connected Spotify profile name when available.
+Starting a search checks available devices and current playback for up to 90
+seconds in the background. Only the selected phone identifier digest is persisted.
+The audio route also depends on the phone settings.</p>
 
 <h2>Passkeys and device access</h2>
 <p>Your device verifies your identity. Jarvis receives a signed response and stores the

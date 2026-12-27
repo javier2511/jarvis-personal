@@ -104,7 +104,7 @@ async function api(url, method='GET', data, signal) {
     lock();
     throw new Error(url === '/acceso' ? 'Clave incorrecta.' : 'Inicia sesión para continuar.');
   }
-  if (!response.ok && (url === '/spotify/iphone' || url === '/memoria' || url.startsWith('/voz/') || url.startsWith('/car/') || url.startsWith('/avisos') || url.startsWith('/pendientes') || url.startsWith('/contexto'))) {
+  if (!response.ok && (url.startsWith('/spotify/') || url === '/memoria' || url.startsWith('/voz/') || url.startsWith('/car/') || url.startsWith('/avisos') || url.startsWith('/pendientes') || url.startsWith('/contexto'))) {
     const error = await response.json();
     if (typeof error.detail === 'string') throw new Error(error.detail);
   }
@@ -588,28 +588,49 @@ function openPhoneSettings() {
   history.replaceState(null,'',location.pathname);
 }
 window.addEventListener('hashchange',openPhoneSettings);
-let phoneRequest = 0;
+let phoneRequest = 0, phoneTimer;
+function phoneSearch(active) {
+  clearTimeout(phoneTimer);
+  $('detectPhone').hidden = active;
+  $('openSpotify').hidden = !active;
+  if (active && !document.hidden) phoneTimer = setTimeout(()=>listPhones(),9000);
+}
+async function phoneAccount() {
+  try {
+    const data = await api('/spotify/cuenta');
+    if (name && $('spotifyPhone').open) $('phoneAccount').textContent =
+      data.nombre ? 'Cuenta de Spotify · '+data.nombre : 'Comprueba que usas la misma cuenta en Spotify.';
+  } catch { /* La selección funciona incluso si Spotify no ofrece el nombre. */ }
+}
 function clearPhones() {
   phoneRequest++;
+  phoneSearch(false);
+  $('phoneGuide').hidden = true;
+  $('phoneAccount').textContent = '';
   $('spotifyPhone').open = false;
   $('phoneList').replaceChildren();
   $('phoneStatus').textContent = '';
 }
-async function listPhones(key) {
+async function listPhones(key, start=false) {
+  clearTimeout(phoneTimer);
   const request = ++phoneRequest;
   const list = $('phoneList'), status = $('phoneStatus'), refresh = $('refreshPhones');
   list.replaceChildren();
-  refresh.disabled = true;
+  refresh.disabled = $('detectPhone').disabled = true;
   status.textContent = key ? 'Guardando…' : 'Buscando teléfonos…';
   try {
+    if (start) await api('/spotify/iphone/buscar','POST');
     const data = await api('/spotify/iphone',key ? 'POST' : 'GET',key ? {clave:key} : null);
     if (request!==phoneRequest || !name) return;
     const phones = data.telefonos;
     const selected = phones.find(phone=>phone.elegido);
+    $('phoneGuide').hidden = data.vinculado;
+    phoneSearch(data.buscando && !data.vinculado);
     status.textContent = selected ? 'Vinculado · '+selected.nombre :
-      data.vinculado ? 'Tu iPhone guardado no está disponible.' :
-      !phones.length ? 'Spotify no detecta ningún teléfono.' :
-      'Elige tu iPhone para vincularlo.';
+      data.buscando && !data.vinculado ? 'Buscando tu iPhone… Puedes cambiar a Spotify.' :
+      !data.vinculado && data.estado==='otros' ? 'Spotify solo muestra otros dispositivos.' :
+      !data.vinculado && data.estado==='vacio' ? 'Spotify todavía no muestra dispositivos.' :
+      data.aviso || 'Elige tu iPhone para vincularlo.';
     for (const phone of phones) {
       const button = document.createElement('button');
       button.type = 'button';
@@ -626,16 +647,24 @@ async function listPhones(key) {
     }
     if (key) Panels.invalidate('musica');
   } catch(e) {
-    if (request===phoneRequest) status.textContent = e.message;
+    if (request===phoneRequest) {
+      status.textContent = e.message;
+      phoneSearch(false);
+    }
   } finally {
-    if (request===phoneRequest) refresh.disabled = false;
+    if (request===phoneRequest) refresh.disabled = $('detectPhone').disabled = false;
   }
 }
 $('spotifyPhone').ontoggle = () => {
-  if ($('spotifyPhone').open && name) listPhones();
+  if ($('spotifyPhone').open && name) {listPhones(); phoneAccount();}
   else clearPhones();
 };
 $('refreshPhones').onclick = () => listPhones();
+$('detectPhone').onclick = () => listPhones(null,true);
+document.addEventListener('visibilitychange',()=>{
+  if (document.hidden) clearTimeout(phoneTimer);
+  else if (name && $('spotifyPhone').open && !$('refreshPhones').disabled) listPhones();
+});
 
 async function listMemory() {
   const facts = await api('/memoria');

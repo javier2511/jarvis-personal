@@ -1,8 +1,12 @@
-# Jarvis personal · versión 3.5.3
+# Jarvis personal · versión 3.5.4
 
 La página está en `/web/`. La ruta `/` responde con el estado de la API.
 
-## Spotify en el iPhone en la versión 3.5.3
+## Vincular Spotify en la versión 3.5.4
+
+En **Memoria → Spotify en mi iPhone**, comprueba el nombre de la cuenta y pulsa **Buscar durante 90 segundos**. En Spotify selecciona **Este iPhone** en el menú de dispositivos, pon una canción y vuelve a Jarvis. El servidor revisa Spotify Connect y el dispositivo de reproducción aunque cambies de app. Vincula automáticamente un único iPhone activo reconocido por nombre si no hay un vínculo previo. Si el nombre es personalizado o hay que cambiar un vínculo anterior, elige el teléfono manualmente. Si no hay dispositivos con la canción sonando, usa **Volver a conectar Spotify** y revisa la cuenta elegida al autorizar.
+
+### Destino de las órdenes
 
 Las órdenes de música de Jarvis usan exclusivamente el teléfono vinculado en Spotify Connect. La primera vez que pidas música, si aparece un solo teléfono controlable con «iPhone» en el nombre, Jarvis guarda una huella de su identificador. También puedes elegirlo en **Memoria → Spotify en mi iPhone** o en `/web/#spotify`. Spotify identifica los teléfonos por tipo y nombre, sin confirmar el sistema operativo. Si ves varios con el mismo nombre, abre Spotify en el tuyo y comprueba cuál está activo antes de elegirlo.
 

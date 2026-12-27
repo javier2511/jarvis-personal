@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import os
 import re
@@ -5,6 +6,7 @@ import re
 import spotipy
 from spotipy.cache_handler import CacheFileHandler
 from spotipy.oauth2 import SpotifyOAuth
+from spotipy.exceptions import SpotifyOauthError
 
 from services.alert_service import almacen
 
@@ -23,6 +25,7 @@ class DestinoSpotify(RuntimeError):
 class SpotifyService:
 
     def __init__(self):
+        self.busqueda = None
         self.cache_path = os.getenv(
             "SPOTIFY_CACHE_PATH",
             "/app/data/spotify_cache"
@@ -38,6 +41,7 @@ class SpotifyService:
             redirect_uri=os.getenv("SPOTIFY_REDIRECT_URI"),
             scope=SCOPES,
             cache_handler=self.cache_handler,
+            show_dialog=True,
             open_browser=False
         )
 
@@ -122,28 +126,97 @@ class SpotifyService:
     def _es_iphone(d):
         return bool(re.search(r"\biphone(?:\s*\d+)?\b", d.get("name") or "", re.I))
 
-    def _telefonos(self):
+    @classmethod
+    def _es_telefono(cls, d):
+        tipo = (d.get("type") or "").strip().casefold()
+        return tipo in {"smartphone", "iphone", "phone", "mobile"} or (
+            tipo in {"", "unknown"} and cls._es_iphone(d)
+            and not re.search(r"\b(alexa|echo|speaker|bocina)\b", d.get("name") or "", re.I)
+        )
+
+    @staticmethod
+    def _error_consulta(exc):
+        status = getattr(exc, "http_status", None)
+        if status == 429:
+            return "Spotify ha limitado las consultas. Espera un momento y vuelve a intentarlo."
+        if status in (401, 403) or isinstance(exc, (SpotifyOauthError, RuntimeError)):
+            return "Revisa la cuenta y los permisos. Vuelve a conectar Spotify desde Memoria."
+        return "No pude consultar Spotify. Revisa la conexión y vuelve a intentarlo."
+
+    def _detectar(self):
+        # Connect y la reproducción actual pueden tardar en coincidir tras cambiar de salida.
         try:
-            dispositivos = self.dispositivos()
+            disponibles = self.dispositivos() or []
         except Exception as exc:
-            raise DestinoSpotify("No pude consultar tus dispositivos. Revisa la conexión de Spotify.") from exc
-        return [d for d in dispositivos if (d.get("type") or "").casefold() == "smartphone"
-                and isinstance(d.get("id"), str) and d["id"].strip() and not d.get("is_restricted")]
+            raise DestinoSpotify(self._error_consulta(exc)) from exc
+        try:
+            actual = (self._playback_actual() or {}).get("device") or {}
+        except Exception as exc:
+            if not any(self._es_telefono(d) for d in disponibles):
+                raise DestinoSpotify(self._error_consulta(exc)) from exc
+            actual = {}
+
+        dispositivos = list(disponibles)
+        if actual.get("id"):
+            dispositivos = [{**d, "is_active": False} for d in disponibles if d.get("id") != actual["id"]]
+            coincidencias = [d for d in disponibles if d.get("id") == actual["id"]]
+            # Una restricción o una clasificación como altavoz tiene prioridad.
+            if not coincidencias or all(self._es_telefono(d) and not d.get("is_restricted") for d in coincidencias):
+                dispositivos.append({**(coincidencias[0] if coincidencias else {}), **actual,
+                                     "is_active": actual.get("is_active", True)})
+            else:
+                dispositivos.extend(coincidencias)
+        elif actual:
+            dispositivos.append(actual)
+        moviles = [d for d in dispositivos if self._es_telefono(d)]
+        validos = [d for d in moviles if isinstance(d.get("id"), str) and d["id"].strip()
+                   and not d.get("is_restricted")]
+        if validos:
+            estado = "disponible"
+        elif any(d.get("is_restricted") for d in moviles):
+            estado = "restringido"
+        elif moviles:
+            estado = "sin_identificador"
+        elif dispositivos:
+            estado = "otros"
+        else:
+            estado = "vacio"
+        return validos, estado
+
+    @staticmethod
+    def _aviso(estado):
+        return {
+            "restringido": "Spotify detecta el iPhone, pero impide controlarlo. Revisa los permisos y tu plan Premium.",
+            "sin_identificador": "Spotify detecta el teléfono sin identificador. Reinicia Spotify y reproduce algo en Este iPhone.",
+            "otros": "Spotify solo muestra otros dispositivos. En Spotify elige Este iPhone y pon una canción.",
+            "vacio": "Spotify no muestra dispositivos. Pon una canción en Este iPhone y comprueba que usas la misma cuenta.",
+            "disponible": "El iPhone vinculado no aparece. Abre Spotify y vuelve a elegirlo en Memoria si cambió su identificador.",
+        }[estado]
 
     @staticmethod
     def _guardar(db, clave):
         db.execute("INSERT OR REPLACE INTO config(nombre,valor) VALUES('spotify_iphone',?)", (clave,))
 
-    def configurar_iphone(self, seleccion=None):
+    def configurar_iphone(self, seleccion=None, *, detectar_activo=False):
         """Solo consulta y vincula. Nunca inicia una canción al configurar."""
-        telefonos = self._telefonos()
+        telefonos, estado = self._detectar()
         with almacen().db() as db:
             if seleccion is not None:
                 if not any(self._clave(d) == seleccion for d in telefonos):
                     raise DestinoSpotify("Ese teléfono ya no está disponible. Abre Spotify y actualiza la lista.")
                 self._guardar(db, seleccion)
             guardado = self._guardado(db)
+            if detectar_activo and not guardado:
+                activos = [d for d in telefonos if self._es_iphone(d) and d.get("is_active")]
+                if len(activos) == 1:
+                    guardado = self._clave(activos[0])
+                    self._guardar(db, guardado)
         return {
+            "estado": estado,
+            "aviso": self._aviso(estado) if not telefonos or (
+                guardado and not any(self._clave(d) == guardado for d in telefonos)
+            ) else "",
+            "buscando": self.buscando(),
             "vinculado": bool(guardado),
             "telefonos": [
                 {"clave": self._clave(d), "nombre": d.get("name") or "Teléfono",
@@ -153,13 +226,32 @@ class SpotifyService:
             ],
         }
 
+    def buscando(self):
+        return self.busqueda is not None and not self.busqueda.done()
+
+    def buscar_en_segundo_plano(self):
+        if not self.buscando():
+            self.busqueda = asyncio.create_task(self._buscar_activo())
+
+    async def _buscar_activo(self):
+        # El iPhone suspende Safari al cambiar de aplicación. Solo consulta durante 90 s.
+        try:
+            async with asyncio.timeout(90):
+                while True:
+                    datos = await asyncio.to_thread(self.configurar_iphone, detectar_activo=True)
+                    if datos["vinculado"]:
+                        break
+                    await asyncio.sleep(7)
+        except (TimeoutError, DestinoSpotify):
+            return
+
     def _asegurar_dispositivo(self, preferencia=None):
         # Un destino de la IA o de una rutina nunca puede cambiar la vinculación.
         if preferencia and preferencia.casefold() not in {
             "iphone", "mi iphone", "celular", "mi celular", "teléfono", "telefono", "móvil", "movil"
         } and not self._es_iphone({"name": preferencia}):
             raise DestinoSpotify("Jarvis solo controla Spotify en tu iPhone.")
-        telefonos = self._telefonos()
+        telefonos, estado = self._detectar()
         with almacen().db() as db:
             guardado = self._guardado(db)
             if guardado:
@@ -173,7 +265,7 @@ class SpotifyService:
                 destino = candidatos[0]
                 self._guardar(db, self._clave(destino))
                 return destino
-        raise DestinoSpotify("No encuentro tu iPhone. Abre Spotify en él y vuelve a intentarlo.")
+        raise DestinoSpotify(self._aviso(estado))
 
     def _control_activo(self, actual):
         destino = self._asegurar_dispositivo()
