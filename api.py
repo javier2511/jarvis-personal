@@ -26,7 +26,7 @@ import session
 from jarvis import Jarvis
 from services.calendar_service import CalendarService
 from services.gmail_service import GmailService
-from services.spotify_service import SpotifyService
+from services.spotify_service import DestinoSpotify, SpotifyService
 from services.preference_service import normalizar
 from services.tts_service import LecturaDistinta, TTSService, PerfilVoz, perfil_actual
 from services import car_voice_service as coche
@@ -38,7 +38,7 @@ from services.routine_service import RoutineService
 # APLICACIÓN Y SERVICIOS
 # -----------------------------------------------------------------------------
 
-app = FastAPI(title="Jarvis API", version="3.5.2", lifespan=alerts.ciclo)
+app = FastAPI(title="Jarvis API", version="3.5.3", lifespan=alerts.ciclo)
 app.middleware("http")(personal.acceso_privado)
 app.include_router(personal.router)
 app.include_router(access.router)
@@ -367,6 +367,8 @@ def ejecutar_accion_despues(datos: AccionPosterior) -> Dict[str, Any]:
     if not acciones:
         raise HTTPException(409, "Acción inexistente, vencida o ya ejecutada.")
     resultados = jarvis.ejecutar_acciones_posteriores(acciones)
+    if resultados and isinstance(resultados[0], dict) and resultados[0].get("texto"):
+        return {"ok": False, "resultado": [resultados[0]["texto"]]}
     return {"ok": bool(resultados), "resultado": resultados}
 
 
@@ -472,6 +474,26 @@ def car_mode_start_post() -> Dict[str, Any]:
 # -----------------------------------------------------------------------------
 # SPOTIFY
 # -----------------------------------------------------------------------------
+
+
+class TelefonoSpotify(BaseModel):
+    clave: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+@app.get("/spotify/iphone")
+def telefonos_spotify():
+    try:
+        return spotify_service.configurar_iphone()
+    except DestinoSpotify as error:
+        raise HTTPException(503, str(error)) from error
+
+
+@app.post("/spotify/iphone")
+def elegir_iphone(datos: TelefonoSpotify):
+    try:
+        return spotify_service.configurar_iphone(datos.clave)
+    except DestinoSpotify as error:
+        raise HTTPException(409, str(error)) from error
 
 
 @app.get("/spotify/login")

@@ -1,6 +1,14 @@
-# Jarvis personal · versión 3.5.2
+# Jarvis personal · versión 3.5.3
 
 La página está en `/web/`. La ruta `/` responde con el estado de la API.
+
+## Spotify en el iPhone en la versión 3.5.3
+
+Las órdenes de música de Jarvis usan exclusivamente el teléfono vinculado en Spotify Connect. La primera vez que pidas música, si aparece un solo teléfono controlable con «iPhone» en el nombre, Jarvis guarda una huella de su identificador. También puedes elegirlo en **Memoria → Spotify en mi iPhone** o en `/web/#spotify`. Spotify identifica los teléfonos por tipo y nombre, sin confirmar el sistema operativo. Si ves varios con el mismo nombre, abre Spotify en el tuyo y comprueba cuál está activo antes de elegirlo.
+
+Si el teléfono no aparece, abre Spotify en el iPhone con la misma cuenta y pulsa **Actualizar lista**. Si Spotify cambió su identificador, vuelve a elegirlo. Jarvis descarta bocinas y dispositivos sin identificador o restringidos. La consulta de la canción actual sigue mostrando la actividad de la cuenta. Pausar y saltar requieren que la reproducción esté en el teléfono elegido. Las órdenes de reproducción requieren Spotify Premium.
+
+Esto se aplica al chat, voz, botones y rutinas de Jarvis que soliciten música. Las acciones directas de Alexa o de la propia app de Spotify y la salida de audio de iOS (por ejemplo Bluetooth o CarPlay) se controlan por separado.
 
 ## Desbloqueo y bienvenida en la versión 3.5.2
 

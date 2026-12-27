@@ -6,7 +6,8 @@ from system import abrir_programa
 from services.calendar_service import CalendarService
 from services.memory_service import MemoryService
 from services.routine_service import RoutineService
-from services.spotify_service import SpotifyService
+from services.spotify_service import DestinoSpotify, SpotifyService
+from spotipy.exceptions import SpotifyException
 from services.sports_service import SportsService
 from datetime import datetime, timedelta
 from services.maps_service import MapsService
@@ -446,7 +447,12 @@ def ejecutar_interpretacion(interpretacion):
     if not ejecutor:
         return f"Módulo no reconocido: {modulo}"
 
-    resultado = ejecutor(accion, parametros)
+    try:
+        resultado = ejecutor(accion, parametros)
+    except DestinoSpotify as error:
+        return {"texto": str(error)}
+    except SpotifyException:
+        return {"texto": "Spotify no pudo completar la orden. Abre Spotify en tu iPhone y vuelve a intentarlo."}
 
     if modulo != "none":
         actualizar_estado(modulo, accion)

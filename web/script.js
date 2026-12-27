@@ -69,6 +69,7 @@ function lock() {
   cancelSpeech?.();
   name = '';
   Access.clear();
+  clearPhones();
   Studio.clear();
   Day.clear();
   Alerts.clear();
@@ -103,7 +104,7 @@ async function api(url, method='GET', data, signal) {
     lock();
     throw new Error(url === '/acceso' ? 'Clave incorrecta.' : 'Inicia sesión para continuar.');
   }
-  if (!response.ok && (url === '/memoria' || url.startsWith('/voz/') || url.startsWith('/car/') || url.startsWith('/avisos') || url.startsWith('/pendientes') || url.startsWith('/contexto'))) {
+  if (!response.ok && (url === '/spotify/iphone' || url === '/memoria' || url.startsWith('/voz/') || url.startsWith('/car/') || url.startsWith('/avisos') || url.startsWith('/pendientes') || url.startsWith('/contexto'))) {
     const error = await response.json();
     if (typeof error.detail === 'string') throw new Error(error.detail);
   }
@@ -146,6 +147,7 @@ async function openSession() {
   Panels.update();
   Alerts.start();
   Studio.start();
+  openPhoneSettings();
 }
 
 $('home').onclick = () => {
@@ -380,7 +382,7 @@ async function run(text, recording, conversation, signal) {
         try {
           const result = await api('/accion-despues','POST',{accion_id:data.accion_id});
           Panels.invalidate('musica');
-          button.textContent = result.ok ? result.resultado[0] : 'No pude iniciar Spotify.';
+          button.textContent = result.resultado?.[0] || 'No pude iniciar Spotify.';
         } catch { button.textContent = 'Acción no disponible. Pide música de nuevo.'; }
       };
       button.hidden = !muted;
@@ -577,6 +579,64 @@ $('linkedin').onclick = () => saveSetting(
     ? 'Ignora los correos de LinkedIn' : 'Vuelve a mostrar los correos de LinkedIn'
 );
 
+function openPhoneSettings() {
+  if (!name || location.hash!=='#spotify') return;
+  if (!$('drawer').open) $('memory').click();
+  if (!$('drawer').open) return;
+  $('spotifyPhone').open = true;
+  $('spotifyPhone').scrollIntoView({block:'nearest'});
+  history.replaceState(null,'',location.pathname);
+}
+window.addEventListener('hashchange',openPhoneSettings);
+let phoneRequest = 0;
+function clearPhones() {
+  phoneRequest++;
+  $('spotifyPhone').open = false;
+  $('phoneList').replaceChildren();
+  $('phoneStatus').textContent = '';
+}
+async function listPhones(key) {
+  const request = ++phoneRequest;
+  const list = $('phoneList'), status = $('phoneStatus'), refresh = $('refreshPhones');
+  list.replaceChildren();
+  refresh.disabled = true;
+  status.textContent = key ? 'Guardando…' : 'Buscando teléfonos…';
+  try {
+    const data = await api('/spotify/iphone',key ? 'POST' : 'GET',key ? {clave:key} : null);
+    if (request!==phoneRequest || !name) return;
+    const phones = data.telefonos;
+    const selected = phones.find(phone=>phone.elegido);
+    status.textContent = selected ? 'Vinculado · '+selected.nombre :
+      data.vinculado ? 'Tu iPhone guardado no está disponible.' :
+      !phones.length ? 'Spotify no detecta ningún teléfono.' :
+      'Elige tu iPhone para vincularlo.';
+    for (const phone of phones) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.setAttribute('aria-pressed',String(phone.elegido));
+      const label = document.createElement('span'), action = document.createElement('small');
+      label.textContent = phone.nombre+(phone.activo ? ' · Activo' : '');
+      action.textContent = phone.elegido ? '✓ Vinculado' : 'Elegir';
+      button.append(label,action);
+      button.disabled = phone.elegido;
+      button.onclick = () => {
+        if (confirm('¿Usar «'+phone.nombre+'» como tu único iPhone para Spotify?')) listPhones(phone.clave);
+      };
+      list.append(button);
+    }
+    if (key) Panels.invalidate('musica');
+  } catch(e) {
+    if (request===phoneRequest) status.textContent = e.message;
+  } finally {
+    if (request===phoneRequest) refresh.disabled = false;
+  }
+}
+$('spotifyPhone').ontoggle = () => {
+  if ($('spotifyPhone').open && name) listPhones();
+  else clearPhones();
+};
+$('refreshPhones').onclick = () => listPhones();
+
 async function listMemory() {
   const facts = await api('/memoria');
   const tone = facts.find(f => f.regla?.tipo === 'tono')?.regla.valor || 'equilibrado';
@@ -628,7 +688,7 @@ $('memory').onclick = async () => {
   catch(e) { $('facts').textContent = e.message; }
   finally { settings.forEach(button => button.disabled = false); }
 };
-$('drawer').onclose = () => Panels.update();
+$('drawer').onclose = () => {clearPhones(); Panels.update();};
 $('dismiss').onclick = () => $('drawer').close();
 $('remember').onsubmit = async event => {
   event.preventDefault();

@@ -277,7 +277,7 @@ class PersonalTest(unittest.TestCase):
 
     def test_despliegue(self):
         with TestClient(self.api.app, base_url="https://testserver") as anon:
-            self.assertEqual(anon.get("/").json()["version"],"3.5.2")
+            self.assertEqual(anon.get("/").json()["version"],"3.5.3")
             page = anon.get("/web/")
             self.assertIn("frame-ancestors 'none'",page.headers["content-security-policy"])
             self.assertEqual(page.headers["cache-control"],"no-store")
@@ -331,6 +331,86 @@ class PersonalTest(unittest.TestCase):
         with self.assertRaises(json.JSONDecodeError):
             self.router.memory.guardar("Otra nota")
         self.assertEqual(self.path.read_text(),"{")
+
+    def spotify_simulado(self):
+        from services.alert_service import Avisos
+        servicio = Avisos(self.path.parent/(secrets.token_hex(8)+".sqlite3"))
+        for parche in [patch("services.spotify_service.almacen", return_value=servicio),
+                       patch("services.spotify_service.SpotifyService.cliente")]:
+            cliente = parche.start()
+            self.addCleanup(parche.stop)
+        sp = cliente.return_value
+        self.alexa = {"id":"echo-id", "name":"Alexa", "type":"Speaker", "is_active":True}
+        self.iphone = {"id":"apple-id", "name":"iPhone de Javier", "type":"Smartphone", "is_active":False}
+        sp.devices.return_value = {"devices":[self.alexa,self.iphone]}
+        sp.current_playback.return_value = {"device":self.alexa,"is_playing":True}
+        return sp
+
+    def test_iphone_antes_que_alexa_incluso_en_busqueda(self):
+        sp = self.spotify_simulado()
+        r = self.comando("Reanuda mi música en Spotify")
+        self.assertIn("iPhone",r["texto_voz"])
+        sp.start_playback.assert_called_once_with(device_id="apple-id")
+        sp.search.return_value = {"tracks":{"items":[{"name":"Cielo","uri":"spotify:track:cielo"}]}}
+        self.router.spotify_api.reproducir_busqueda("Cielo")
+        sp.start_playback.assert_called_with(device_id="apple-id",uris=["spotify:track:cielo"])
+        sp.current_user_playlists.return_value = {"items":[{"name":"gym","uri":"spotify:playlist:gym"}]}
+        self.router.spotify_api.reproducir_busqueda("mi playlist de gym")
+        sp.start_playback.assert_called_with(device_id="apple-id",context_uri="spotify:playlist:gym")
+        self.router.ejecutar_interpretacion({"modulo":"spotify","accion":"abrir","parametros":{"dispositivo":"Alexa"}})
+        self.assertEqual(sp.start_playback.call_count,3)
+        sp.transfer_playback.assert_not_called()
+
+    def test_sin_iphone_no_hay_destino_por_defecto(self):
+        sp = self.spotify_simulado()
+        for discos in [[], [self.alexa], [dict(self.alexa,name="iPhone")],
+                       [dict(self.iphone,id=None)], [dict(self.iphone,id="")],
+                       [dict(self.iphone,is_restricted=True)], [dict(self.iphone,name="Android")],
+                       [self.iphone,dict(self.iphone,id="otro",is_active=True)]]:
+            sp.devices.return_value = {"devices":discos}
+            self.assertIn("iPhone",self.comando("Reanuda mi música en Spotify")["texto_voz"])
+        sp.start_playback.assert_not_called()
+        sp.transfer_playback.assert_not_called()
+        with patch.object(self.api.routine_service.car_mode,"_whoop_resumen",return_value=None):
+            accion = self.client.post("/car/start").json()["accion_id"]
+            r = self.client.post("/accion-despues",json={"accion_id":accion}).json()
+            self.assertFalse(r["ok"])
+            self.assertIn("iPhone",r["resultado"][0])
+        sp.start_playback.assert_not_called()
+
+    def test_vinculo_privado_persistente_y_validado(self):
+        import hashlib
+        sp = self.spotify_simulado()
+        url = "/spotify/iphone"
+        with TestClient(self.api.app,base_url="https://testserver") as otro:
+            self.assertEqual(otro.get(url).status_code,401)
+            self.assertEqual(otro.post(url,json={}).status_code,401)
+        sp.devices.return_value = {"devices":[self.alexa,dict(self.iphone,name="Javi")]}
+        self.assertEqual(self.client.post(url,json={"clave":hashlib.sha256(b"echo-id").hexdigest()}).status_code,409)
+        opciones = self.client.get(url).json()
+        self.assertNotIn("apple-id",str(opciones))
+        self.assertEqual(len(opciones["telefonos"]),1)
+        clave = opciones["telefonos"][0]["clave"]
+        self.assertTrue(self.client.post(url,json={"clave":clave}).json()["vinculado"])
+        sp.start_playback.assert_not_called()
+        self.comando("Reanuda mi música en Spotify")
+        sp.start_playback.assert_called_once_with(device_id="apple-id")
+        sp.devices.return_value = {"devices":[self.alexa,dict(self.iphone,id="otro")]}
+        self.assertIn("Abre Spotify",self.comando("Reanuda mi música en Spotify")["resultado"])
+        self.assertEqual(sp.start_playback.call_count,1)
+        self.assertEqual(self.client.post(url,json={"clave":clave}).status_code,409)
+
+    def test_controles_solo_con_iphone_activo(self):
+        sp = self.spotify_simulado()
+        for orden,accion in [("Pausa mi música en Spotify",sp.pause_playback),
+                             ("Siguiente canción en Spotify",sp.next_track),
+                             ("Canción anterior en Spotify",sp.previous_track)]:
+            sp.current_playback.return_value = {"is_playing":True,"device":self.alexa}
+            self.assertIn("iPhone",self.comando(orden)["texto_voz"])
+            accion.assert_not_called()
+            sp.current_playback.return_value = {"is_playing":True,"device":self.iphone}
+            self.comando(orden)
+            accion.assert_called_once_with(device_id="apple-id")
 
     def test_spotify_una_vez_por_sesion(self):
         with patch.object(self.api.routine_service.car_mode,"_whoop_resumen",return_value=None), \

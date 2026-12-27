@@ -103,7 +103,7 @@ spotify:
 
 Parámetros de reproducir_busqueda:
 - busqueda
-- dispositivo: opcional. Ejemplos: "iPhone", "PC", "Alexa", "bocina".
+- dispositivo: opcional. El único destino permitido es el iPhone del usuario.
 
 Parámetros opcionales de abrir/reanudar:
 - dispositivo
@@ -113,7 +113,7 @@ Reglas de Spotify:
 - Conserva en busqueda lo que el usuario pidió, por ejemplo "Eminem", "Lose Yourself", "mi playlist de gym" o "música tranquila".
 - Usa abrir o reanudar cuando el usuario diga "reanuda", "continúa la música", "sigue reproduciendo" o equivalente.
 - Usa cancion_actual cuando pregunte qué canción, artista o música está sonando.
-- Si el usuario menciona dónde quiere escuchar la música, conserva ese destino en parametro dispositivo.
+- Si pide otro destino, responde con el módulo none que Jarvis solo controla Spotify en su iPhone. No ejecutes ninguna acción.
 - Ejemplo: "pon Eminem en mi iPhone" debe usar dispositivo "iPhone".
 
 maps:

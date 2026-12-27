@@ -80,7 +80,7 @@ const Panels = (() => {
         eq.setAttribute('aria-hidden','true');
         for (let i=0; i<7; i++) eq.append(el('i'));
         slot.append(eq,info(d.cancion,(d.sonando ? '' : 'En pausa · ')+(d.artista || 'Spotify'),'compact'));
-      } else slot.append(info('Reanudar', 'Spotify', 'short'));
+      } else slot.append(info('Reanudar', 'En mi iPhone', 'short'));
     }
   }
 
@@ -197,7 +197,9 @@ const Panels = (() => {
       card.append(bar);
     }
     const controls = el('div','player-actions');
-    for (const [label,command] of [
+    for (const [label,command] of !data.en_iphone ? [
+      ['Reproducir en mi iPhone','Reanuda mi música en Spotify']
+    ] : [
       ['Anterior','Canción anterior en Spotify'],
       data.sonando ? ['Pausar','Pausa mi música en Spotify'] : ['Reanudar','Reanuda mi música en Spotify'],
       ['Siguiente','Siguiente canción en Spotify']

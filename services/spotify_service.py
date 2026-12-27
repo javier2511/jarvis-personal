@@ -1,9 +1,12 @@
+import hashlib
 import os
-from pathlib import Path
+import re
 
 import spotipy
 from spotipy.cache_handler import CacheFileHandler
 from spotipy.oauth2 import SpotifyOAuth
+
+from services.alert_service import almacen
 
 
 SCOPES = (
@@ -11,6 +14,10 @@ SCOPES = (
     "user-modify-playback-state "
     "user-read-currently-playing"
 )
+
+
+class DestinoSpotify(RuntimeError):
+    """Mensaje apto para mostrar cuando Spotify no puede usar el iPhone."""
 
 
 class SpotifyService:
@@ -33,6 +40,7 @@ class SpotifyService:
             cache_handler=self.cache_handler,
             open_browser=False
         )
+
     def obtener_url_autorizacion(self, state=None):
         return self.auth_manager.get_authorize_url(state=state)
 
@@ -91,6 +99,7 @@ class SpotifyService:
             token_info
             and token_info.get("access_token")
         )
+
     def dispositivos(self):
         spotify = self.cliente()
         return spotify.devices().get("devices", [])
@@ -100,146 +109,87 @@ class SpotifyService:
         return spotify.current_playback()
 
     @staticmethod
-    def _normalizar_dispositivo(texto):
-        return (texto or "").strip().lower()
+    def _clave(dispositivo):
+        # Nunca enviar el ID de Spotify al chat ni al navegador.
+        return hashlib.sha256(dispositivo["id"].encode()).hexdigest()
 
-    def _coincide_dispositivo(self, dispositivo, preferencia):
-        preferencia = self._normalizar_dispositivo(preferencia)
+    @staticmethod
+    def _guardado(db):
+        fila = db.execute("SELECT valor FROM config WHERE nombre='spotify_iphone'").fetchone()
+        return fila[0] if fila else None
 
-        if not preferencia:
-            return False
+    @staticmethod
+    def _es_iphone(d):
+        return bool(re.search(r"\biphone(?:\s*\d+)?\b", d.get("name") or "", re.I))
 
-        nombre = self._normalizar_dispositivo(
-            dispositivo.get("name")
-        )
+    def _telefonos(self):
+        try:
+            dispositivos = self.dispositivos()
+        except Exception as exc:
+            raise DestinoSpotify("No pude consultar tus dispositivos. Revisa la conexión de Spotify.") from exc
+        return [d for d in dispositivos if (d.get("type") or "").casefold() == "smartphone"
+                and isinstance(d.get("id"), str) and d["id"].strip() and not d.get("is_restricted")]
 
-        tipo = self._normalizar_dispositivo(
-            dispositivo.get("type")
-        )
+    @staticmethod
+    def _guardar(db, clave):
+        db.execute("INSERT OR REPLACE INTO config(nombre,valor) VALUES('spotify_iphone',?)", (clave,))
 
-        if preferencia in nombre:
-            return True
-
-        aliases = {
-            "iphone": ("iphone", "smartphone"),
-            "celular": ("iphone", "phone", "smartphone", "mobile"),
-            "telefono": ("iphone", "phone", "smartphone", "mobile"),
-            "teléfono": ("iphone", "phone", "smartphone", "mobile"),
-            "pc": ("computer", "desktop", "windows", "pc"),
-            "computadora": ("computer", "desktop", "windows", "pc"),
-            "laptop": ("computer", "laptop"),
-            "alexa": ("alexa", "echo", "speaker"),
-            "bocina": ("speaker", "alexa", "echo"),
+    def configurar_iphone(self, seleccion=None):
+        """Solo consulta y vincula. Nunca inicia una canción al configurar."""
+        telefonos = self._telefonos()
+        with almacen().db() as db:
+            if seleccion is not None:
+                if not any(self._clave(d) == seleccion for d in telefonos):
+                    raise DestinoSpotify("Ese teléfono ya no está disponible. Abre Spotify y actualiza la lista.")
+                self._guardar(db, seleccion)
+            guardado = self._guardado(db)
+        return {
+            "vinculado": bool(guardado),
+            "telefonos": [
+                {"clave": self._clave(d), "nombre": d.get("name") or "Teléfono",
+                 "elegido": self._clave(d) == guardado, "activo": bool(d.get("is_active")),
+                 "iphone": self._es_iphone(d)}
+                for d in telefonos
+            ],
         }
 
-        candidatos = aliases.get(preferencia)
-
-        if candidatos:
-            return any(
-                candidato in nombre or candidato in tipo
-                for candidato in candidatos
-            )
-
-        return preferencia in tipo
-
-    def buscar_dispositivo(self, preferencia=None):
-        dispositivos = self.dispositivos()
-
-        if not dispositivos:
-            raise RuntimeError(
-                "No encontré dispositivos de Spotify. "
-                "Abre Spotify en el dispositivo que quieras usar "
-                "y vuelve a intentarlo."
-            )
-
-        if preferencia:
-            coincidencias = [
-                dispositivo
-                for dispositivo in dispositivos
-                if self._coincide_dispositivo(
-                    dispositivo,
-                    preferencia,
-                )
-            ]
-
-            if coincidencias:
-                activos = [
-                    dispositivo
-                    for dispositivo in coincidencias
-                    if dispositivo.get("is_active")
-                ]
-
-                elegidos = activos or coincidencias
-
-                controlables = [
-                    dispositivo
-                    for dispositivo in elegidos
-                    if not dispositivo.get("is_restricted")
-                ]
-
-                return (
-                    controlables[0]
-                    if controlables
-                    else elegidos[0]
-                )
-
-            nombres = ", ".join(
-                dispositivo.get("name", "Sin nombre")
-                for dispositivo in dispositivos
-            )
-
-            raise RuntimeError(
-                f"No encontré un dispositivo de Spotify que coincida "
-                f"con '{preferencia}'. Disponibles: {nombres}."
-            )
-
-        activos = [
-            dispositivo
-            for dispositivo in dispositivos
-            if dispositivo.get("is_active")
-        ]
-
-        if activos:
-            return activos[0]
-
-        controlables = [
-            dispositivo
-            for dispositivo in dispositivos
-            if not dispositivo.get("is_restricted")
-        ]
-
-        if controlables:
-            return controlables[0]
-
-        return dispositivos[0]
-
     def _asegurar_dispositivo(self, preferencia=None):
-        dispositivo = self.buscar_dispositivo(
-            preferencia
-        )
+        # Un destino de la IA o de una rutina nunca puede cambiar la vinculación.
+        if preferencia and preferencia.casefold() not in {
+            "iphone", "mi iphone", "celular", "mi celular", "teléfono", "telefono", "móvil", "movil"
+        } and not self._es_iphone({"name": preferencia}):
+            raise DestinoSpotify("Jarvis solo controla Spotify en tu iPhone.")
+        telefonos = self._telefonos()
+        with almacen().db() as db:
+            guardado = self._guardado(db)
+            if guardado:
+                for d in telefonos:
+                    if self._clave(d) == guardado:
+                        return d
+            elif telefonos:
+                candidatos = [d for d in telefonos if self._es_iphone(d)]
+                if len(candidatos) != 1:
+                    raise DestinoSpotify("Elige tu iPhone en Memoria, en la sección Spotify.")
+                destino = candidatos[0]
+                self._guardar(db, self._clave(destino))
+                return destino
+        raise DestinoSpotify("No encuentro tu iPhone. Abre Spotify en él y vuelve a intentarlo.")
 
-        if dispositivo.get("is_restricted"):
-            raise RuntimeError(
-                f"Spotify detectó {dispositivo.get('name', 'un dispositivo')}, "
-                "pero no permite controlarlo desde Jarvis."
-            )
-
-        return dispositivo
+    def _control_activo(self, actual):
+        destino = self._asegurar_dispositivo()
+        if ((actual or {}).get("device") or {}).get("id") != destino["id"]:
+            raise DestinoSpotify("Spotify no está activo en tu iPhone. Pídeme que reanude la música en él.")
+        return destino
 
     def reproducir(self, dispositivo=None):
+        destino = self._asegurar_dispositivo(dispositivo)
         spotify = self.cliente()
-        destino = self._asegurar_dispositivo(
-            dispositivo
-        )
 
         spotify.start_playback(
             device_id=destino["id"]
         )
 
-        return (
-            f"Reanudando Spotify en "
-            f"{destino['name']}."
-        )
+        return "Reanudando Spotify en tu iPhone."
 
     def _buscar_playlist_usuario(self, spotify, busqueda):
         """
@@ -288,8 +238,8 @@ class SpotifyService:
         return None
 
     def reproducir_busqueda(self, busqueda, dispositivo=None):
-        spotify = self.cliente()
         dispositivo = self._asegurar_dispositivo(dispositivo)
+        spotify = self.cliente()
         busqueda = (busqueda or "").strip()
 
         if not busqueda:
@@ -443,7 +393,7 @@ class SpotifyService:
         if not actual.get("is_playing"):
             return "Spotify ya está pausado."
 
-        dispositivo = self._asegurar_dispositivo()
+        dispositivo = self._control_activo(actual)
 
         spotify.pause_playback(
             device_id=dispositivo["id"]
@@ -453,7 +403,7 @@ class SpotifyService:
 
     def siguiente(self):
         spotify = self.cliente()
-        dispositivo = self._asegurar_dispositivo()
+        dispositivo = self._control_activo(spotify.current_playback())
 
         spotify.next_track(
             device_id=dispositivo["id"]
@@ -463,7 +413,7 @@ class SpotifyService:
 
     def anterior(self):
         spotify = self.cliente()
-        dispositivo = self._asegurar_dispositivo()
+        dispositivo = self._control_activo(spotify.current_playback())
 
         spotify.previous_track(
             device_id=dispositivo["id"]
@@ -476,7 +426,12 @@ class SpotifyService:
         item = actual.get("item") or {}
         if not item or actual.get("currently_playing_type") == "ad":
             return {}
+        dispositivo = actual.get("device") or {}
+        with almacen().db() as db:
+            guardado = self._guardado(db)
+        en_iphone = bool(guardado and dispositivo.get("id") and self._clave(dispositivo) == guardado)
         return {
+            "en_iphone": en_iphone,
             "cancion": item.get("name") or "Sin título",
             "artista": ", ".join(a["name"] for a in item.get("artists", []) if a.get("name")),
             "sonando": bool(actual.get("is_playing")),
