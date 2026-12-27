@@ -188,9 +188,96 @@ class PersonalTest(unittest.TestCase):
             self.assertEqual(self.client.delete("/car/enlace").status_code,200)
             self.assertEqual(telefono.post("/car/conectar").status_code,401)
 
+    def preparar_seguridad(self):
+        from services.alert_service import Avisos
+        servicio = Avisos(self.path.parent/(secrets.token_hex(8)+".sqlite3"))
+        parche = patch.object(self.api.access,"almacen",return_value=servicio)
+        parche.start()
+        self.addCleanup(parche.stop)
+        admin = {"Authorization":"Bearer "+self.key}
+        ruta = "/acceso/configurar"
+        pin = {"pin":"0248"}
+        self.assertEqual(self.client.post(ruta,json=pin).status_code,403)
+        self.assertEqual(self.client.post(ruta,json={"pin":"bad"},headers=admin).status_code,400)
+        inicio = self.client.post(ruta,json=pin,headers=admin)
+        self.assertEqual(inicio.status_code,200)
+        self.assertEqual(self.client.get("/sesion").status_code,401)
+        self.assertEqual(self.client.post(ruta,json=pin,headers=admin).status_code,409)
+        otro = TestClient(self.api.app,base_url="https://testserver")
+        self.addCleanup(otro.close)
+        return otro, inicio.json()["activacion"], pin
+
+    def test_pin_requiere_vinculo_y_no_sustituye_clave_api(self):
+        otro, codigo, pin = self.preparar_seguridad()
+        self.assertEqual(otro.post("/acceso/pin",json=pin).status_code,403)
+        self.assertEqual(otro.get("/sesion", headers={"Authorization":"Bearer "+pin["pin"]}).status_code,401)
+        self.assertEqual(otro.post("/acceso",json={"clave":pin["pin"]}).status_code,401)
+        enlace = self.client.post("/acceso",json={"clave":codigo})
+        self.assertTrue(enlace.json()["vinculado"])
+        for atributo in ["secure","httponly","samesite=strict","path=/"]:
+            self.assertIn(atributo,enlace.headers["set-cookie"].lower())
+        self.assertEqual(otro.post("/acceso",json={"clave":codigo}).status_code,401)
+        self.assertEqual(self.client.get("/sesion").status_code,401)
+        self.assertTrue(self.client.get("/acceso/estado").json()["vinculado"])
+        self.assertEqual(self.client.post("/acceso/pin",json={"pin":"248"}).status_code,400)
+        self.assertEqual(self.client.post("/acceso/pin",json=pin,headers={"sec-fetch-site":"cross-site"}).status_code,403)
+        self.assertEqual(self.client.post("/acceso/pin",json=pin).status_code,200)
+        self.assertEqual(self.client.get("/sesion").status_code,200)
+        self.assertEqual(self.client.post("/salir").status_code,200)
+        self.assertEqual(self.client.post("/acceso/pin",json=pin).status_code,200)
+        self.assertEqual(self.client.delete("/acceso/dispositivo").status_code,200)
+        self.assertEqual(self.client.get("/sesion").status_code,401)
+        self.assertEqual(self.client.post("/acceso/pin",json=pin).status_code,403)
+        self.assertTrue(self.client.post("/acceso",json={"clave":self.key}).json()["vinculado"])
+        self.assertEqual(self.client.get("/sesion").status_code,401)
+
+    def test_pin_limite_de_intentos_persistente(self):
+        otro, codigo, pin = self.preparar_seguridad()
+        otro.post("/acceso",json={"clave":codigo})
+        for i in range(5):
+            fallo = otro.post("/acceso/pin",json={"pin":"1111"})
+            self.assertEqual(fallo.status_code,401 if i<4 else 403)
+        self.assertFalse(otro.get("/acceso/estado").json()["vinculado"])
+        self.assertEqual(otro.post("/acceso/pin",json=pin).status_code,403)
+
+    def test_llaves_requieren_verificacion_y_reto_de_un_solo_uso(self):
+        otro, codigo, pin = self.preparar_seguridad()
+        origen = {"origin":self.api.access.ORIGEN}
+        ruta = "/acceso/registro/opciones"
+        self.assertEqual(otro.post(ruta,headers=origen).status_code,401)
+        otro.post("/acceso",json={"clave":codigo})
+        otro.post("/acceso/pin",json=pin)
+        self.assertEqual(otro.post(ruta,headers={"origin":"https://example.invalid"}).status_code,403)
+        opciones = otro.post(ruta,headers=origen).json()
+        self.assertEqual(opciones["authenticatorSelection"]["userVerification"],"required")
+        self.assertEqual(opciones["authenticatorSelection"]["residentKey"],"required")
+        self.assertEqual(otro.post("/acceso/registro",headers=origen,json={}).status_code,400)
+        self.assertEqual(otro.post("/acceso/registro",headers=origen,json={}).status_code,401)
+        otro.post("/salir")
+        datos = otro.post("/acceso/llave/opciones",headers=origen).json()
+        self.assertEqual(datos["userVerification"],"required")
+        self.assertFalse(datos.get("allowCredentials"))
+        self.assertEqual(otro.post("/acceso/llave",headers=origen,json={}).status_code,401)
+        self.assertEqual(otro.get("/sesion").status_code,401)
+
+    def test_bienvenida_privada_reutilizada(self):
+        from services.alert_service import Avisos
+        servicio = Avisos(self.path.parent/(secrets.token_hex(8)+".sqlite3"))
+        with patch.object(self.api,"almacen",return_value=servicio), \
+             patch.object(self.api.tts,"mp3",return_value=b"muestra") as generar:
+            for _ in range(2):
+                r = self.client.post("/bienvenida")
+                self.assertEqual(r.content,b"muestra")
+                self.assertEqual(r.headers["cache-control"],"no-store")
+            generar.assert_awaited_once()
+            self.assertIn("Bienvenido",generar.await_args.args[0])
+            self.assertFalse(self.client.get("/sesion").json()["turnos"])
+            self.client.post("/salir")
+            self.assertEqual(self.client.post("/bienvenida").status_code,401)
+
     def test_despliegue(self):
         with TestClient(self.api.app, base_url="https://testserver") as anon:
-            self.assertEqual(anon.get("/").json()["version"],"3.5.1")
+            self.assertEqual(anon.get("/").json()["version"],"3.5.2")
             page = anon.get("/web/")
             self.assertIn("frame-ancestors 'none'",page.headers["content-security-policy"])
             self.assertEqual(page.headers["cache-control"],"no-store")

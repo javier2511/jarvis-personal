@@ -1,6 +1,18 @@
-# Jarvis personal · versión 3.5.1
+# Jarvis personal · versión 3.5.2
 
 La página está en `/web/`. La ruta `/` responde con el estado de la API.
+
+## Desbloqueo y bienvenida en la versión 3.5.2
+
+1. Abre Jarvis desde el icono o navegador donde lo usarás. Pega el código de vinculación de un solo uso y escribe tu PIN. El código caduca a los siete días. Una vez vinculado, ese navegador acepta el PIN durante un máximo de un año. Borrar las cookies o fallar cinco veces elimina el acceso por PIN en ese navegador.
+2. Toca **Activar Face ID** y confirma la llave de acceso del dispositivo. También está en **Memoria → Face ID y PIN**. El sistema puede ofrecer Face ID, huella o código local. La llave permite entrar y volver a vincular el navegador. Quitar el PIN del navegador conserva la llave.
+3. Al desbloquear se reproduce una bienvenida con la voz elegida si el sonido de Jarvis está activo. Si el navegador impide el audio, toca **Escuchar bienvenida**. La app vuelve a pedir verificación al recargar o al regresar tras un minuto en segundo plano.
+
+### Configuración del propietario
+
+Usa HTTPS, una réplica y el origen público exacto en `JARVIS_ORIGIN` (por defecto `https://web-production-d6223.up.railway.app`). Las llaves están ligadas al dominio. En una instalación nueva, realiza una sola petición privada a `POST /acceso/configurar` con autorización Bearer de administración y JSON con el campo `pin` como cadena de cuatro dígitos. No registres el cuerpo ni la respuesta. Guarda el código temporal que devuelve en `activacion`. Esto cierra las sesiones web y cambia la función de la clave de administración en la pantalla de entrada. A partir de ahí, la clave solo vincula el navegador y hace falta el PIN para entrar. La API conserva el acceso Bearer completo para las integraciones.
+
+Conserva el volumen y `SESSION_SECRET` en copias seguras separadas. Este secreto también protege el verificador Argon2id y cambiarlo invalida el PIN. Las llaves de acceso guardan identificadores y claves públicas en el servidor. La verificación biométrica ocurre en el dispositivo.
 
 ## Voz y CarPlay en la versión 3.5.1
 
@@ -28,7 +40,7 @@ Los nuevos endpoints POST /car/conectar y POST /car/desconectar requieren siempr
 - Para la instalación actual también se necesitan `OPENAI_API_KEY`, `GOOGLE_ROUTES_API_KEY`, `GNEWS_API_KEY`, `WHOOP_CLIENT_ID`, `WHOOP_CLIENT_SECRET`, `WHOOP_REDIRECT_URI`, `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` y `SPOTIFY_REDIRECT_URI`. Configura `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` y `GOOGLE_REDIRECT_URI` para Calendar y Gmail. Comprueba que `JARVIS_MODEL` y `BRIEFING_MODEL` sean modelos disponibles en tu cuenta.
 - Monta un volumen privado persistente en `/app/data`. Revisa `JARVIS_MEMORY_PATH` (por defecto `/app/data/jarvis_memory.json`), `WHOOP_TOKEN_PATH`, `SPOTIFY_CACHE_PATH` y `GOOGLE_TOKEN_PATH`. Para Google, el valor predeterminado es `token.json` en el directorio de trabajo. Conserva los archivos anteriores al modificar las rutas.
 - Instala con `python -m pip install -r requirements.txt`. El Procfile ejecuta `uvicorn api:app --host 0.0.0.0 --port $PORT`. Para pruebas locales usa HTTPS o localhost por las cookies seguras y los permisos de micrófono. Carga las variables en el entorno o en un archivo local `.env`.
-- Entra en `/web/` con la clave. Si hace falta, autoriza las cuentas en `/spotify/login`, `/google/login` y `/whoop/login` desde el mismo navegador. Registra en cada proveedor su ruta correspondiente `/spotify/callback`, `/google/callback` o `/whoop/callback`.
+- Entra en `/web/` con la llave de acceso o el PIN tras vincular el navegador. Antes de configurar el PIN se admite la clave de administración. Si hace falta, autoriza las cuentas en `/spotify/login`, `/google/login` y `/whoop/login` desde el mismo navegador. Registra en cada proveedor su ruta correspondiente `/spotify/callback`, `/google/callback` o `/whoop/callback`.
 
 ## Mi día en la versión 3.5
 
@@ -40,7 +52,7 @@ Los espacios sugeridos son de 25 minutos, o de 15 cuando la recuperación es del
 
 ## Centro de avisos de la versión 3.4
 
-Abre la campana o entra en /web/#avisos con tu clave. Los horarios son de Ciudad de México. Las consultas automáticas de tráfico y recuperación están desactivadas de inicio.
+Abre la campana o entra en /web/#avisos. Los horarios son de Ciudad de México. Las consultas automáticas de tráfico y recuperación están desactivadas de inicio.
 
 - **Pendientes** permite guardar tareas por voz o texto. Prueba «Recuérdame en media hora llamar a Ana», «Recuérdame revisar el presupuesto mañana a las nueve y media», «Agrega un pendiente comprar café» y «¿Qué pendientes tengo?». Una hora sin día se interpreta como la próxima vez que llegue esa hora. Para otra fecha usa el formulario. Puedes completar una tarea, posponerla 15 minutos una vez vencida o eliminarla. Reabrir una tarea completada la deja sin aviso.
 - **Tráfico al trabajo** usa HOME_ORIGIN, WORK_DESTINATION y Google Routes. Elige tus días de llegada, hora y margen. Durante las dos horas previas, Jarvis revisa el trayecto en auto aproximadamente cada 15 minutos y ajusta la próxima consulta cuando se acerca la salida. Intenta avisarte 10 minutos antes de salir según el tráfico actual. No conoce tu ubicación en tiempo real. Google puede cobrar por consulta. El aviso vence a la hora de llegada.

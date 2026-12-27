@@ -11,6 +11,7 @@ let state = 'idle';
 let currentList = 'sin-lista';
 
 function setState(next) {
+  if (next !== 'idle') Access.stop();
   state = body.dataset.state = next;
   const labels = {
     idle: 'Toca para hablar', listening: 'Escuchando · Toca para terminar',
@@ -67,6 +68,7 @@ function lock() {
   stopMicrophones();
   cancelSpeech?.();
   name = '';
+  Access.clear();
   Studio.clear();
   Day.clear();
   Alerts.clear();
@@ -80,6 +82,7 @@ function lock() {
   body.classList.add('locked');
   setState('idle');
   clock();
+  Access.status();
 }
 
 async function api(url, method='GET', data, signal) {
@@ -156,19 +159,6 @@ $('resume').onclick = () => {
   messages.scrollTop = messages.scrollHeight;
 };
 
-$('login').onsubmit = async event => {
-  event.preventDefault();
-  $('notice').textContent = '';
-  try {
-    await api('/acceso','POST',{clave:$('key').value.trim()});
-    await openSession();
-  } catch (e) {
-    $('notice').textContent = e.message;
-  } finally {
-    $('key').value = '';
-  }
-};
-
 $('logout').onclick = async () => {
   stopMicrophones();
   try {
@@ -201,6 +191,7 @@ $('volume').onclick = () => {
   localStorage.setItem('jarvis-silencio',muted?'1':'0');
   volumeIcon();
   if (muted) {
+    Access.stop();
     cancelSpeech?.();
     live?.interrupt();
   }
@@ -663,6 +654,4 @@ connection();
 volumeIcon();
 clock();
 setInterval(clock,15000);
-openSession().catch(e => {
-  if (!e.message.startsWith('Inicia sesión')) $('notice').textContent = e.message;
-});
+Access.start();

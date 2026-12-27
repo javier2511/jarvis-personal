@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from starlette.middleware.sessions import SessionMiddleware
 
 import personal
+import access
 import alerts
 from services import context_service as contexto
 from services.alert_service import local, almacen, recomendacion
@@ -27,7 +28,7 @@ from services.calendar_service import CalendarService
 from services.gmail_service import GmailService
 from services.spotify_service import SpotifyService
 from services.preference_service import normalizar
-from services.tts_service import LecturaDistinta, TTSService, PerfilVoz
+from services.tts_service import LecturaDistinta, TTSService, PerfilVoz, perfil_actual
 from services import car_voice_service as coche
 from services.whoop_service import WhoopService
 from services.routine_service import RoutineService
@@ -37,9 +38,10 @@ from services.routine_service import RoutineService
 # APLICACIÓN Y SERVICIOS
 # -----------------------------------------------------------------------------
 
-app = FastAPI(title="Jarvis API", version="3.5.1", lifespan=alerts.ciclo)
+app = FastAPI(title="Jarvis API", version="3.5.2", lifespan=alerts.ciclo)
 app.middleware("http")(personal.acceso_privado)
 app.include_router(personal.router)
+app.include_router(access.router)
 app.include_router(alerts.router)
 
 session_secret = os.getenv("SESSION_SECRET")
@@ -371,6 +373,25 @@ def ejecutar_accion_despues(datos: AccionPosterior) -> Dict[str, Any]:
 # -----------------------------------------------------------------------------
 # CAR MODE
 # -----------------------------------------------------------------------------
+
+
+@app.post("/bienvenida")
+async def bienvenida():
+    perfil = perfil_actual()
+    nombre = (os.getenv("JARVIS_USER_NAME", "Javier").split() or ["Javier"])[0][:30]
+    texto = f"Bienvenido, {nombre}. Estoy listo. ¿Por dónde empezamos?"
+    clave = f"bienvenida_{perfil.voz}_{perfil.ritmo}"
+    with almacen().db() as db:
+        registro = db.execute("SELECT valor FROM config WHERE nombre=?", (clave,)).fetchone()
+        if registro:
+            return Response(registro[0], media_type="audio/mpeg")
+    try:
+        audio = await tts.mp3(texto, perfil, verificar=True)
+    except Exception:
+        raise HTTPException(503, "No pude preparar la bienvenida.")
+    with almacen().db() as db:
+        db.execute("INSERT OR REPLACE INTO config VALUES(?,?)", (clave, audio))
+    return Response(audio, media_type="audio/mpeg")
 
 
 @app.get("/voz/perfil")

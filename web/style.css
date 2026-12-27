@@ -457,3 +457,28 @@ dialog p{color:var(--muted);line-height:1.65}
 #carLab details{padding:14px 0;border-top:1px solid var(--line)}
 #carLab summary{cursor:pointer}
 @media(max-width:390px){#studio{padding-inline:16px}}
+
+/* Acceso del propietario */
+#unlock{grid-area:console;width:min(420px,90vw);flex-direction:column;gap:12px;z-index:2;text-align:center}
+#unlock #login,#linkDevice{width:100%}
+#face,#pinBox,#security button,#accessActions button{border-radius:18px;min-height:44px}
+#face{width:100%;min-height:54px;border:1px solid #66d9ef70;color:#a0f4ff;font-weight:650;background:linear-gradient(110deg,#0e344a,#0a2135);box-shadow:0 6px 26px #041a2e88,inset 0 0 18px #5ac9ff08}
+#face svg{width:25px;height:25px}
+#pinForm{width:100%;text-align:center}
+#pinForm label,#pairHelp,#accessNote,#keyResult{color:var(--muted);font-size:14px}
+#pinBox{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:9px}
+#pin{height:54px;width:184px;letter-spacing:18px;padding:0 0 0 21px;border:1px solid #305875;border-radius:16px;outline:none;background:#08192a;font-size:25px;text-align:center;caret-color:var(--ice);color:var(--ice)}
+#pin:focus{border-color:var(--ice);box-shadow:0 0 16px #33dfff21}
+#pinBox .send{height:50px;width:50px;border-radius:16px}
+#accessNote{margin:0;color:#acdfe8;line-height:1.5}
+#keyResult:empty,#accessNote:empty{display:none}
+#accessActions{display:flex;justify-content:center;flex-wrap:wrap;gap:6px}
+#accessActions button{min-height:36px;font-size:13px;padding:0 12px;margin-top:7px;border:1px solid #3f6f87;color:var(--ice);background:#0a293d}
+#accessActions svg{width:16px}
+.locked #accessActions{display:none}
+#security{margin:22px 0 0;padding:14px 16px;border-radius:14px;border:1px solid #28546c}
+#security summary{color:var(--ice);cursor:pointer}
+#security p{font-size:13px}
+#security button{color:var(--ice);font-size:14px}
+#security #forgetDevice{color:#f8b7a6}
+@media(max-height:700px){.locked main{padding-bottom:max(22px,env(safe-area-inset-bottom))}#unlock{gap:8px}}

@@ -42,6 +42,13 @@ def seleccionar(sid, crear=True, renovar=True):
         return _actual.set(sesion)
 
 
+def cerrar_navegadores():
+    with _lock:
+        for sid in list(_sesiones):
+            if sid != "atajos":
+                del _sesiones[sid]
+
+
 def cerrar(sid):
     with _lock:
         _sesiones.pop(sid, None)

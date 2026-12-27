@@ -18,7 +18,8 @@ clave = os.getenv("JARVIS_ACCESS_KEY", "").strip().encode()
 if len(clave) < 32:
     raise RuntimeError("Configura JARVIS_ACCESS_KEY con una clave aleatoria de 32 caracteres o más.")
 
-publicas = {"/", "/privacy", "/terms", "/acceso", "/web"}
+publicas = {"/", "/privacy", "/terms", "/acceso", "/web", "/acceso/estado", "/acceso/pin",
+            "/acceso/llave/opciones", "/acceso/llave"}
 
 
 async def acceso_privado(request: Request, call_next):
@@ -53,22 +54,6 @@ async def acceso_privado(request: Request, call_next):
     finally:
         if token is not None:
             session.liberar(token)
-
-
-class Acceso(BaseModel):
-    clave: str = Field(max_length=512)
-
-
-@router.post("/acceso")
-def entrar(datos: Acceso, request: Request):
-    if not secrets.compare_digest(datos.clave.encode(), clave):
-        raise HTTPException(401, "Clave incorrecta.")
-    session.cerrar(request.session.get("sid"))
-    request.session.clear()
-    sid = secrets.token_urlsafe(32)
-    session.liberar(session.seleccionar(sid))
-    request.session["sid"] = sid
-    return {"ok": True}
 
 
 @router.post("/salir")

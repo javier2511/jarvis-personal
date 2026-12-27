@@ -20,6 +20,7 @@
   <script defer src="/web/install.js"></script>
   <script defer src="/web/alerts.js"></script>
   <script defer src="/web/studio.js"></script>
+  <script defer src="/web/access.js"></script>
   <script defer src="/web/script.js"></script>
 </head>
 <body class="locked" data-state="idle">
@@ -28,6 +29,7 @@
     <symbol id="bell" viewBox="0 0 24 24"><path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 8H4c0-2 2-3 2-8M10 21h4M12 2v1"/></symbol>
     <symbol id="route" viewBox="0 0 24 24"><circle cx="5" cy="6" r="3"/><circle cx="19" cy="18" r="3"/><path d="M8 6h9a3 3 0 0 1 0 6H7a3 3 0 0 0 0 6h9"/></symbol>
     <symbol id="moon" viewBox="0 0 24 24"><path d="M20 15A9 9 0 0 1 9 3a9.2 9.2 0 1 0 11 12z"/></symbol>
+    <symbol id="faceIcon" viewBox="0 0 24 24"><path d="M3 8V5a2 2 0 0 1 2-2h3m8 0h3a2 2 0 0 1 2 2v3m0 8v3a2 2 0 0 1-2 2h-3m-8 0H5a2 2 0 0 1-2-2v-3M8 8v2m8-2v2m-4-2v5h-1m-3 2q4 4 8 0"/></symbol>
     <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/></symbol>
     <symbol id="arrow" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
     <symbol id="brain" viewBox="0 0 24 24"><path d="M12 6a3.5 3.5 0 0 0-7 0v1a4 4 0 0 0-1 7 4 4 0 0 0 2 6 3.5 3.5 0 0 0 6-2V6a3.5 3.5 0 0 1 7 0v1a4 4 0 0 1 1 7 4 4 0 0 1-2 6 3.5 3.5 0 0 1-6-2M5 7q3 0 3 3m-4 4q3 0 3-2m12-5q-3 0-3 3m4 4q-3 0-3-2M9 16l3-2 3 2"/></symbol>
@@ -51,7 +53,7 @@
   <header>
     <div class="brand">
       <svg viewBox="0 0 42 44" aria-hidden="true"><path d="M4 24V12L21 2l17 10v20L21 42 5 32" stroke-width="2.6"/><path d="M14 13h14v15l-7 4-9-5" stroke-width="4"/></svg>
-      JARVIS <small>3.5.1</small>
+      JARVIS <small>3.5.2</small>
     </div>
     <div class="tools">
     <nav class="private">
@@ -72,6 +74,10 @@
         <button id="refresh" class="private" aria-label="Actualizar paneles" title="Actualizar paneles"><svg><use href="#refreshIcon"/></svg></button>
       </div>
       <h1 id="greeting">Acceso a <em>Jarvis</em></h1>
+      <div id="accessActions" class="private">
+        <button type="button" id="playWelcome" hidden>Escuchar bienvenida</button>
+        <button type="button" id="faceInvite" hidden><svg><use href="#faceIcon"/></svg>Activar Face ID</button>
+      </div>
       <button id="focus" class="private" aria-label="Abrir Mi día">
         <svg><use href="#focusIcon"/></svg><b>Mi día</b><span id="nextStep">Ver prioridades</span><svg><use href="#corner"/></svg>
       </button>
@@ -125,11 +131,26 @@
         <button class="send" aria-label="Enviar mensaje"><svg><use href="#arrow"/></svg></button>
       </form>
     </section>
-    <form id="login" class="bar public">
-      <svg><use href="#lock"/></svg>
-      <input id="key" placeholder="Clave de acceso" aria-label="Clave de acceso" type="password" autocomplete="current-password" required>
-      <button class="send" aria-label="Entrar"><svg><use href="#arrow"/></svg></button>
-    </form>
+    <section id="unlock" class="public" aria-label="Acceso a Jarvis">
+      <button id="face" type="button" hidden><svg><use href="#faceIcon"/></svg>Entrar con Face ID</button>
+      <form id="pinForm" hidden>
+        <label for="pin">O ingresa tu PIN</label>
+        <div id="pinBox">
+          <input id="pin" placeholder="••••" type="password" inputmode="numeric" autocomplete="off" maxlength="4" minlength="4" pattern="[0-9]{4}" aria-label="PIN de cuatro dígitos" required>
+          <button class="send" aria-label="Entrar con PIN"><svg><use href="#arrow"/></svg></button>
+        </div>
+      </form>
+      <div id="linkDevice" hidden>
+        <p id="pairHelp">Vincula este dispositivo una sola vez.</p>
+        <form id="login" class="bar">
+          <svg><use href="#lock"/></svg>
+          <input id="key" placeholder="Código de vinculación" aria-label="Código de vinculación" type="password" autocomplete="off" required>
+          <button class="send" aria-label="Vincular dispositivo"><svg><use href="#arrow"/></svg></button>
+        </form>
+      </div>
+      <button type="button" id="checkAccess" hidden>Volver a intentar</button>
+      <p id="accessNote" role="status"></p>
+    </section>
     <p id="notice" role="alert"></p>
   </main>
   <dialog id="dayDialog" aria-labelledby="dayTitle">
@@ -215,6 +236,13 @@
       <h2 id="memoryTitle"><svg><use href="#brain"/></svg>Memoria</h2>
       <button class="icon" id="dismiss" aria-label="Cerrar memoria"><svg><use href="#close"/></svg></button>
     </div>
+    <details id="security" hidden>
+      <summary>Face ID y PIN</summary>
+      <p>Tu teléfono verifica tu identidad. Según el dispositivo, puede usar Face ID, huella o su código de desbloqueo. Jarvis no recibe tu rostro.</p>
+      <button type="button" id="enroll"><svg><use href="#faceIcon"/></svg>Registrar llave de acceso</button>
+      <p id="keyResult" role="status"></p>
+      <button type="button" id="forgetDevice">Quitar el PIN de este dispositivo</button>
+    </details>
     <button id="openStudio"><svg><use href="#speaker"/></svg>Voz y CarPlay<svg><use href="#corner"/></svg></button>
     <fieldset id="tones">
       <legend>Personalidad</legend>
