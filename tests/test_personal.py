@@ -275,9 +275,41 @@ class PersonalTest(unittest.TestCase):
             self.client.post("/salir")
             self.assertEqual(self.client.post("/bienvenida").status_code,401)
 
+    def test_atajo_diario_privado(self):
+        from services.alert_service import Avisos
+        from datetime import datetime
+        servicio=Avisos(self.path.parent/(secrets.token_hex(8)+".sqlite3"))
+        diario=self.api.diario
+        ahora=datetime(2026,6,1,7,tzinfo=diario.CDMX)
+        with patch.object(diario,"almacen",return_value=servicio), patch.object(diario,"local",return_value=ahora), \
+             patch.object(diario.TTSService,"mp3",return_value=b"lectura"), \
+             patch.object(self.api.routine_service,"buenos_dias",return_value={"texto":"Buenos días"}), \
+             TestClient(self.api.app,base_url="https://testserver") as anon:
+            ruta="/rutinas/atajo"
+            self.assertEqual(anon.get("/rutinas").status_code,401)
+            self.assertEqual(anon.post("/rutinas/enlace").status_code,401)
+            self.assertEqual(anon.post(ruta).status_code,401)
+            self.assertEqual(self.client.post(ruta).status_code,401)
+            self.assertTrue(self.client.post("/rutinas/ajustes",json={"manana":True,"noche":True}).json()["noche"])
+            clave=self.client.post("/rutinas/enlace").json()["clave"]
+            anon.headers["X-Jarvis-Rutina"]=clave
+            self.assertEqual(anon.get("/rutinas/audio/manana-2026-06-01").status_code,401)
+            self.assertEqual(anon.get("/sesion").status_code,401)
+            audio=anon.post(ruta)
+            self.assertEqual(audio.content,b"lectura")
+            self.assertEqual(audio.headers["cache-control"],"no-store")
+            self.assertEqual(audio.headers["x-jarvis-rutina"],"resumen")
+            with patch.object(self.api,"local",return_value=ahora):
+                r=self.client.get("/rutinas/audio/manana-2026-06-01",headers={"Range":"bytes=0-1"})
+            self.assertEqual(r.status_code,206)
+            self.assertEqual(r.content,b"le")
+            self.assertNotIn(clave,self.client.get("/rutinas").text)
+            self.client.delete("/rutinas/enlace")
+            self.assertEqual(anon.post(ruta).status_code,401)
+
     def test_despliegue(self):
         with TestClient(self.api.app, base_url="https://testserver") as anon:
-            self.assertEqual(anon.get("/").json()["version"],"3.5.4")
+            self.assertEqual(anon.get("/").json()["version"],"3.5.5")
             page = anon.get("/web/")
             self.assertIn("frame-ancestors 'none'",page.headers["content-security-policy"])
             self.assertEqual(page.headers["cache-control"],"no-store")

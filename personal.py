@@ -24,9 +24,9 @@ publicas = {"/", "/privacy", "/terms", "/acceso", "/web", "/acceso/estado", "/ac
 
 async def acceso_privado(request: Request, call_next):
     ruta = request.url.path
-    # Estas dos rutas comprueban siempre la clave limitada de CarPlay en el propio handler.
-    coche = request.method == "POST" and ruta in {"/car/conectar", "/car/desconectar"}
-    publica = ruta in publicas or ruta.startswith("/web/") or coche
+    # Cada atajo valida su propia clave de alcance limitado.
+    atajo = request.method == "POST" and ruta in {"/car/conectar", "/car/desconectar", "/rutinas/atajo"}
+    publica = ruta in publicas or ruta.startswith("/web/") or atajo
     sid = request.session.get("sid")
     header = request.headers.get("authorization", "")
     if header.startswith("Bearer ") and secrets.compare_digest(header[7:].encode(), clave):

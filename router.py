@@ -189,6 +189,11 @@ def ejecutar_spotify(accion, parametros):
 
 
 def ejecutar_routine(accion, parametros):
+    if accion == "buenas_noches":
+        from services.daily_service import buenas_noches
+        from services.alert_service import local
+        return buenas_noches(routine, local())
+
     if accion == "buenos_dias":
         return routine.buenos_dias()
 

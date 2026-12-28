@@ -114,12 +114,23 @@ Jarvis audio is enabled and the browser permits playback.</p>
 <h2>Synthetic voice and CarPlay</h2>
 <p>Jarvis uses AI-generated speech. Text chosen for speech is processed by OpenAI.
 Realtime voice may vary the wording. Refer to the written text for precise information.
-Only the selected voice profile and fixed greeting samples, which can include your first
-name, are retained for playback on the server. No microphone is activated by the car greeting.</p>
+The server keeps the selected voice profile and fixed greeting samples, which can include your first name. No microphone is activated by the car greeting.</p>
 <p>The optional car shortcut uses a separate revocable key. The server stores its digest
 and the last connect or disconnect request time. The key can only play the prepared
 greeting and toggle driving mode for shortcuts. Keep your shortcut private. MP3 files
 you save to your phone remain there until you remove them.</p>
+
+<h2>Scheduled voice summaries</h2>
+<p>Enabling a daily summary allows background processing up to four minutes before
+the requested time. Morning summaries use the regular briefing sources. Nightly
+summaries check today's calendar, filtered Gmail headers, WHOOP metrics and weather.
+Summary text is sent to OpenAI for voice synthesis. The server stores scheduled text
+and audio for playback until 24 hours after delivery. Disabling a time removes its report.
+Generic notifications for these summaries can arrive during quiet hours.</p>
+<p>The optional iPhone shortcut uses a separate revocable key. Its digest and last
+delivery time are stored on the private server. The key can retrieve private audio
+during the hour following each scheduled time. Your phone may play it aloud while
+locked. Keep the shortcut private.</p>
 
 <h2>Daily priorities</h2>
 <p>Mi día combines your primary calendar, pending tasks, filtered Gmail counts,

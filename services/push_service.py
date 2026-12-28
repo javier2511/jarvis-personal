@@ -78,11 +78,14 @@ def entregar(avisos):
     ahora = local()
     ts = int(ahora.timestamp())
     with avisos.db() as db:
-        if avisos.ajustes(db).silenciado(ahora):
-            return
+        silencio = avisos.ajustes(db).silenciado(ahora)
+        # Solo los dos horarios elegidos pueden avisar durante el silencio.
+        db.execute("DELETE FROM cola WHERE aviso IN (SELECT id FROM avisos WHERE tipo='diario' AND creado<=?)",
+                   (ts-600,))
         filas = db.execute("""SELECT d.id, d.datos, c.aviso, a.expira
             FROM dispositivos d JOIN cola c ON d.id=c.dispositivo JOIN avisos a ON a.id=c.aviso
-            WHERE a.leido=0 AND a.expira>? AND c.proximo<=? AND c.intento<4""", (ts, ts)).fetchall()
+            WHERE a.leido=0 AND a.expira>? AND c.proximo<=? AND c.intento<4
+            AND (?=0 OR a.tipo='diario')""", (ts, ts, silencio)).fetchall()
     grupos = {}
     for fila in filas:
         grupos.setdefault(fila["id"], []).append(fila)

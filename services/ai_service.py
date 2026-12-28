@@ -6,6 +6,10 @@ from services.memory_service import MemoryService
 
 
 ACCESOS = {
+    "buenas noches": ("routine", "buenas_noches"),
+    "jarvis buenas noches": ("routine", "buenas_noches"),
+    "resumen de mi dia": ("routine", "buenas_noches"),
+    "dame un resumen de mi dia": ("routine", "buenas_noches"),
     "que tengo en mi agenda hoy": ("calendar", "eventos_hoy"),
     "como amaneci segun whoop": ("whoop", "resumen_hoy"),
     "que esta sonando en spotify": ("spotify", "cancion_actual"),

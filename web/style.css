@@ -497,3 +497,14 @@ dialog p{color:var(--muted);line-height:1.65}
 #spotifyPhone a{display:inline-flex;align-items:center;justify-content:center;text-align:center;min-height:44px;text-decoration:none}
 .phone-options{display:flex;justify-content:space-between;flex-wrap:wrap;align-items:center;gap:0 12px}
 .phone-options a{font-size:13px;color:#c0d4e1}
+
+#dailyBox .alert-tag{margin-bottom:18px}
+#dailyBox .switch{justify-content:space-between}
+#dailyBox summary{color:var(--ice);cursor:pointer;font-size:15px;line-height:1.5}
+#dailyBox ol{padding-left:22px;font-size:14px;line-height:1.6;color:#c0d4e1}
+#dailyBox li{margin-block:8px}
+#dailyBox code{display:block;overflow-wrap:anywhere;user-select:all;background:#071322;border:1px solid #24425b;padding:12px;border-radius:12px;margin:12px 0}
+#dailyBox #dailyInfo{color:var(--ice)}
+#dailyBox #dailyInfo:empty{display:none}
+.alert-card[data-kind=diario]{background:linear-gradient(115deg,#0b2b39,#0d1c30)}
+#dailyStop{position:sticky;top:6px;z-index:2}

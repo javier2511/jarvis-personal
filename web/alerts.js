@@ -54,6 +54,117 @@ const Alerts = (() => {
     if (overdue && !done) actions.append(button('En 15 min',() => modify(id,'posponer')));
     return actions;
   }
+  const morning = get('morningDaily'), night = get('nightDaily'), guide = get('dailyGuide');
+  const dailyNote = get('dailyInfo');
+  let lastDaily, playing, tick;
+  get('dailyUrl').textContent = location.origin+'/rutinas/atajo';
+  function hideSecret() {
+    get('dailySecret').hidden = true;
+    get('dailyValue').textContent = '';
+  }
+  guide.ontoggle = () => { if (!guide.open) hideSecret(); };
+  dialog.onclose = () => { guide.open=false; hideSecret(); };
+  function dailySettings(d) {
+    morning.checked = d.manana;
+    night.checked = d.noche;
+    morning.disabled = night.disabled = get('dailyKey').disabled = false;
+    get('dailyKey').textContent = d.enlazado ? 'Cambiar clave' : 'Crear clave';
+    get('dailyRevoke').hidden = !d.enlazado;
+    get('dailySeen').textContent = d.ultimo ? 'Última entrega al atajo · '+date(Date.parse(d.ultimo)/1000) :
+      d.enlazado ? 'Clave activa. Todavía no se ha entregado un resumen al atajo.' : '';
+  }
+  async function editDaily(path,method='POST',values) {
+    const current = generation;
+    morning.disabled = night.disabled = get('dailyKey').disabled = true;
+    dailyNote.textContent = '';
+    try {
+      const result = await api('/rutinas/'+path, method, values);
+      if (current!==generation || !name) return;
+      if (path==='enlace') {
+        hideSecret();
+        if (result.clave && guide.open && dialog.open) {
+          get('dailyValue').textContent = result.clave;
+          get('dailySecret').hidden = false;
+        }
+      } else dailyNote.textContent = 'Horarios guardados.';
+      await refresh(true);
+    } catch(e) {
+      if (current===generation && data) {
+        dailySettings(data.rutinas);
+        dailyNote.textContent = e.message;
+      }
+    }
+  }
+  morning.onchange = night.onchange = ()=>editDaily('ajustes','POST',{manana:morning.checked,noche:night.checked});
+  get('dailyKey').onclick = () => {
+    if (data.rutinas.enlazado && !confirm('La clave actual dejará de funcionar. ¿Cambiarla?')) return;
+    editDaily('enlace');
+  };
+  get('dailyRevoke').onclick = () => {
+    if (confirm('¿Quitar el acceso del atajo a los resúmenes?')) editDaily('enlace','DELETE');
+  };
+  function copyDaily(buttonId, field) {
+    get(buttonId).onclick = async ()=>{
+      try {
+        await navigator.clipboard.writeText(get(field).textContent);
+        dailyNote.textContent = 'Copiado.';
+      } catch { dailyNote.textContent = 'Mantén pulsado el texto para copiarlo.'; }
+    };
+  }
+  copyDaily('copyDaily','dailyUrl');
+  copyDaily('copyDailyKey','dailyValue');
+
+  async function playDaily(a,automatic=false) {
+    if (playing) { cancelSpeech?.(); return; }
+    if (state!=='idle' || !name) return;
+    const current = generation;
+    lastDaily = a.clave;
+    playing = true;
+    setState('speaking');
+    get('dailyStop').hidden = false;
+    const note = automatic ? get('notice') : feedback;
+    note.textContent = a.titulo+' · Reproduciendo';
+    try {
+      const ended = await new Promise((resolve,reject)=>{
+        cancelSpeech = ()=>resolve(false);
+        audio.onended = ()=>resolve(true);
+        audio.onerror = reject;
+        audio.src = '/rutinas/audio/'+encodeURIComponent(a.clave);
+        audio.play().catch(reject);
+      });
+      if (current===generation) {
+        note.textContent = '';
+        if (ended && !a.leido) change('/avisos/'+a.id+'/leer','POST');
+      }
+    } catch {
+      if (current===generation) note.textContent = automatic ?
+        'Tu resumen está en la campana. Toca Escuchar.' : 'Audio no disponible. Intenta de nuevo en un momento.';
+    } finally {
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.onerror = audio.onended = cancelSpeech = null;
+      playing = false;
+      get('dailyStop').hidden = true;
+      if (current===generation) setState('idle');
+    }
+  }
+  function scheduled() {
+    const d = data.rutinas;
+    const a = data.avisos.find(a=>a.tipo==='diario' && !a.leido && data.ahora-a.creado<180);
+    if (!a || !d || muted || document.hidden || document.querySelector('dialog[open]') ||
+        state!=='idle' || playing || lastDaily===a.clave) return;
+    if (d.enlazado && (data.ahora-a.creado<45 || Date.parse(d.ultimo)/1000>=a.creado)) return;
+    playDaily(a,true);
+  }
+  get('dailyStop').onclick = ()=>{ if (playing) cancelSpeech?.(); };
+  function openDaily() {
+    if (location.hash!=='#rutinas' || !name) return;
+    history.replaceState(null,'',location.pathname);
+    open('options');
+    guide.open = true;
+    get('dailyBox').scrollIntoView({block:'start'});
+  }
+  window.addEventListener('hashchange',openDaily);
   function render() {
     const list = get('alertList'), tasks = get('taskList');
     const unread = data.avisos.filter(a => !a.leido).length;
@@ -62,11 +173,11 @@ const Alerts = (() => {
     get('alerts').setAttribute('aria-label','Centro de avisos'+(unread?', '+unread+' sin leer':''));
     list.replaceChildren();
     tasks.replaceChildren();
-    const labels = {cruces:['calendar','Cruce de horarios'],trafico:['route','Al trabajo'],recuperacion:['pulse','WHOOP'],pendiente:['bell','Pendiente']};
+    const labels = {diario:['speaker','Resumen diario'],cruces:['calendar','Cruce de horarios'],trafico:['route','Al trabajo'],recuperacion:['pulse','WHOOP'],pendiente:['bell','Pendiente']};
     for (const a of data.avisos) {
       const card = node('div','',a.leido?'alert-card read':'alert-card');
       card.dataset.kind = a.tipo;
-      const [symbol,title] = labels[a.tipo];
+      const [symbol,title] = labels[a.tipo] || ['bell','Aviso'];
       const tag = node('div',title,'alert-tag');
       const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
       const icon = document.createElementNS(svg.namespaceURI,'use');
@@ -76,6 +187,7 @@ const Alerts = (() => {
       tag.append(node('time',date(a.creado)));
       card.append(tag,node('strong',a.titulo),node('p',a.texto));
       const actions = a.tipo==='pendiente' ? taskActions(a.clave,true,false) : node('div','','alert-actions');
+      if (a.tipo==='diario') actions.append(button('Escuchar',()=>playDaily(a)));
       if (a.tipo==='cruces') actions.append(button('Ver pendientes',()=>section('tasks')));
       if (!a.leido) actions.append(button('Leído',()=>change('/avisos/'+a.id+'/leer','POST')));
       card.append(actions);
@@ -131,6 +243,7 @@ const Alerts = (() => {
     get('workDays').append(btn);
   });
   function settings() {
+    if (data.rutinas) dailySettings(data.rutinas);
     for (const input of form.querySelectorAll('input')) {
       input[input.type==='checkbox'?'checked':'value'] = data.ajustes[input.name];
     }
@@ -224,8 +337,12 @@ const Alerts = (() => {
     const result = await api('/avisos');
     if (version!==request || !name) return;
     data = result;
+    clearTimeout(tick);
+    const remaining = data.rutinas?.proxima - data.ahora;
+    if (remaining>0 && remaining<=40) tick = setTimeout(poll,remaining*1000+150);
     render();
     if (init) settings();
+    scheduled();
   }
   function open(tab='inbox') {
     if (!name) { intent = true; return; }
@@ -250,7 +367,8 @@ const Alerts = (() => {
     start() {
       clearInterval(timer);
       timer = setInterval(poll,30000);
-      if (intent) open(); else poll();
+      if (location.hash==='#rutinas') openDaily();
+      else if (intent) open(); else poll();
     },
     link(reply) {
       reply.append(button('Ver pendientes',()=>open('tasks'),'play task-link'));
@@ -261,6 +379,10 @@ const Alerts = (() => {
       version++;
       clearInterval(timer);
       dialog.close();
+      clearTimeout(tick);
+      hideSecret();
+      dailyNote.textContent = get('dailySeen').textContent = '';
+      morning.disabled = night.disabled = get('dailyKey').disabled = true;
       data = device = null;
       get('badge').hidden = true;
       get('alerts').setAttribute('aria-label','Centro de avisos');

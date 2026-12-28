@@ -75,6 +75,9 @@ class Avisos:
         with self.db() as db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS config (nombre TEXT PRIMARY KEY, valor BLOB NOT NULL);
+                CREATE TABLE IF NOT EXISTS diarios (
+                    clave TEXT PRIMARY KEY, turno TEXT NOT NULL, cita INTEGER NOT NULL,
+                    texto TEXT NOT NULL, audio BLOB, reintento INTEGER DEFAULT 0, intentos INTEGER DEFAULT 0);
                 CREATE TABLE IF NOT EXISTS accesos (
                     id BLOB PRIMARY KEY, vence REAL NOT NULL, fallos INTEGER NOT NULL DEFAULT 0);
                 CREATE TABLE IF NOT EXISTS llaves (

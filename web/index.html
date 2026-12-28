@@ -53,7 +53,7 @@
   <header>
     <div class="brand">
       <svg viewBox="0 0 42 44" aria-hidden="true"><path d="M4 24V12L21 2l17 10v20L21 42 5 32" stroke-width="2.6"/><path d="M14 13h14v15l-7 4-9-5" stroke-width="4"/></svg>
-      JARVIS <small>3.5.4</small>
+      JARVIS <small>3.5.5</small>
     </div>
     <div class="tools">
     <nav class="private">
@@ -175,6 +175,7 @@
       <button data-tab="options">Ajustes</button>
     </div>
     <p id="alertFeedback" role="status"></p>
+    <button id="dailyStop" class="primary" hidden>Detener lectura</button>
     <section id="inbox">
       <div id="alertList"></div>
       <div class="alert-actions">
@@ -198,6 +199,37 @@
           <button id="pushToggle" disabled>Activar notificaciones</button>
           <button id="pushTest" hidden>Probar</button>
         </div>
+      </div>
+      <div class="alert-box" id="dailyBox">
+        <div class="alert-tag"><svg><use href="#speaker"/></svg>Rutinas de voz · CDMX</div>
+        <label class="switch">07:00 · Buenos días<input id="morningDaily" type="checkbox" disabled></label>
+        <p>Tu informe habitual, sin iniciar música.</p>
+        <label class="switch">22:00 · Resumen de tu día<input id="nightDaily" type="checkbox" disabled></label>
+        <p>Agenda, asuntos de correo, WHOOP y clima.</p>
+        <p>Los dos horarios son diarios e incluyen fines de semana. Tienen prioridad sobre el horario de silencio de los avisos. Puedes volver a escucharlos aquí durante 24 horas.</p>
+        <details id="dailyGuide">
+          <summary>Escuchar con el iPhone bloqueado</summary>
+          <p>En Atajos crea «Jarvis diario». Instala estas dos acciones una sola vez.</p>
+          <ol>
+            <li><b>Obtener contenido de URL</b>. Pega la dirección, selecciona POST y agrega el encabezado <b>X-Jarvis-Rutina</b> con la clave privada como valor.</li>
+            <li><b>Reproducir sonido</b>. Selecciona el resultado de la primera acción.</li>
+          </ol>
+          <code id="dailyUrl"></code>
+          <div class="alert-actions">
+            <button type="button" id="copyDaily">Copiar URL</button>
+            <button type="button" id="dailyKey" disabled>Crear clave</button>
+          </div>
+          <div id="dailySecret" hidden>
+            <p>Guarda la clave ahora. Permite escuchar tus datos durante una hora desde cada entrega. No la compartas.</p>
+            <code id="dailyValue"></code>
+            <div class="alert-actions"><button type="button" id="copyDailyKey">Copiar clave</button></div>
+          </div>
+          <p>Ejecuta el atajo y permite la conexión. Fuera de horario oirás una prueba. En Automatización, crea dos de tipo <b>Hora del día</b> a las 07:00 y 22:00, cada día. Elige <b>Ejecutar inmediatamente</b> y selecciona «Jarvis diario» en ambas.</p>
+          <p>Usa la hora de CDMX. El iPhone reproduce el audio por su salida multimedia, incluso si Jarvis está en silencio. Cuida la privacidad si hay personas cerca.</p>
+          <p id="dailySeen"></p>
+          <div class="alert-actions"><button type="button" id="dailyRevoke" hidden>Revocar clave</button></div>
+        </details>
+        <p role="status" id="dailyInfo"></p>
       </div>
       <form id="alertForm">
         <p>Todos los horarios usan la hora de Ciudad de México.</p>

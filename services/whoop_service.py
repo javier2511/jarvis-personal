@@ -427,6 +427,11 @@ class WhoopService:
         if recovery:
             resultado["recovery_created_at"] = recovery.get("created_at")
 
+        if cycle:
+            resultado["cycle_updated_at"] = cycle.get("updated_at") or cycle.get("start")
+        if sleep:
+            resultado["sleep_end"] = sleep.get("end")
+
         # Recovery
 
         if (

@@ -1,6 +1,23 @@
-# Jarvis personal · versión 3.5.4
+# Jarvis personal · versión 3.5.5
 
 La página está en `/web/`. La ruta `/` responde con el estado de la API.
+
+## Rutinas de voz en la versión 3.5.5
+
+Abre **Campana → Ajustes → Rutinas de voz** o `/web/#rutinas`. Hay dos horarios independientes todos los días, incluidos fines de semana, en Ciudad de México. En una instalación nueva están apagados hasta que el propietario los active.
+
+- **07:00 · Buenos días** prepara el informe habitual sin ejecutar acciones de música.
+- **22:00 · Resumen de tu día** incluye hasta tres títulos de la agenda principal, hasta tres asuntos prioritarios entre los últimos veinte correos filtrados de la bandeja de entrada de hoy, métricas actuales de WHOOP y clima al preparar el informe. Mantiene las preferencias de LinkedIn. Los eventos reflejan la agenda, sin inferir asistencia. También puedes pedir «Resumen de mi día» en el chat.
+
+El proceso de Railway necesita estar encendido. Prepara el texto y sintetiza la voz con hasta cuatro minutos de anticipación. Conserva cada informe y MP3 en el volumen privado hasta 24 horas después de la entrega. El audio usa la voz elegida y consume API. Al fallar una fuente nocturna se indica cuál faltó. Los resúmenes admiten reintentos durante la primera hora tras un reinicio. Al desactivar un horario se elimina su informe almacenado.
+
+La app desbloqueada, visible y en reposo intenta leer un informe nuevo si tiene la voz activa y el navegador permite reproducción. En **Avisos** puedes leerlo y pulsar **Escuchar**. Con las notificaciones activadas también llega un aviso genérico, incluso dentro del horario de silencio para estas dos rutinas. Ni Safari ni una notificación web pueden iniciar por sí solos una lectura con la app cerrada.
+
+### Atajo «Jarvis diario» para iPhone
+
+1. Abre `/web/#rutinas` y toca **Crear clave**. Copia la URL y la clave limitada, que solo se muestra al crearla. Quien tenga esa clave podrá oír los informes en la primera hora de cada entrega. Protégela, evita compartir el atajo y usa **Revocar clave** si se pierde.
+2. En Atajos de Apple añade **Obtener contenido de URL**, pega la dirección HTTPS de `/rutinas/atajo`, elige POST sin cuerpo y agrega en encabezados `X-Jarvis-Rutina` con la clave, sin prefijo. Añade **Reproducir sonido** con el resultado anterior. Prueba con el iPhone desbloqueado y concede el permiso de red. Fuera de las franjas de 07:00 a 07:59 y 22:00 a 22:59 devuelve solo una prueba sin datos personales.
+3. Crea dos automatizaciones personales **Hora del día** en el iPhone a las 07:00 y 22:00. Selecciona cada día, **Ejecutar inmediatamente** y el mismo atajo. iOS usa la hora local del iPhone. Ajusta si viajas. Revisa el volumen y la salida de audio, incluidos Bluetooth y CarPlay. Puede oírse con el teléfono bloqueado y en presencia de terceros. La hora de entrega indica que el servidor envió audio al atajo, sin confirmar la reproducción física.
 
 ## Vincular Spotify en la versión 3.5.4
 

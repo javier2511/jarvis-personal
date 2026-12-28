@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from services.alert_service import Ajustes, CDMX, almacen, local
 from services import push_service as push
+from services import daily_service as diario
 from services.context_service import cambios_agenda
 
 router = APIRouter()
@@ -18,6 +19,7 @@ router = APIRouter()
 def revisar():
     servicio = almacen()
     servicio.revisar_pendientes(local())
+    diario.publicar(local())
     push.entregar(servicio)
 
 
@@ -43,6 +45,7 @@ async def ciclo(app):
 
     tareas = [asyncio.create_task(repetir(f, segundos))
               for f, segundos in [(revisar, 20), (trafico, 40), (recuperacion, 60), (cruces, 300)]]
+    tareas.append(asyncio.create_task(diario.ciclo(app.state.rutina)))
     try:
         yield
     finally:
@@ -69,7 +72,8 @@ class Suscripcion(BaseModel):
 @router.get("/avisos")
 def bandeja():
     servicio = almacen()
-    return {**servicio.bandeja(), "pendientes": servicio.pendientes(), "publica": push.publica(servicio)}
+    diario.publicar(local())
+    return {"rutinas":diario.estado(), **servicio.bandeja(), "pendientes": servicio.pendientes(), "publica": push.publica(servicio)}
 
 
 @router.post("/avisos/ajustes")

@@ -20,6 +20,7 @@ from starlette.middleware.sessions import SessionMiddleware
 import personal
 import access
 import alerts
+from services import daily_service as diario
 from services import context_service as contexto
 from services.alert_service import local, almacen, recomendacion
 import session
@@ -38,7 +39,7 @@ from services.routine_service import RoutineService
 # APLICACIÓN Y SERVICIOS
 # -----------------------------------------------------------------------------
 
-app = FastAPI(title="Jarvis API", version="3.5.4", lifespan=alerts.ciclo)
+app = FastAPI(title="Jarvis API", version="3.5.5", lifespan=alerts.ciclo)
 app.middleware("http")(personal.acceso_privado)
 app.include_router(personal.router)
 app.include_router(access.router)
@@ -375,6 +376,74 @@ def ejecutar_accion_despues(datos: AccionPosterior) -> Dict[str, Any]:
 # -----------------------------------------------------------------------------
 # CAR MODE
 # -----------------------------------------------------------------------------
+
+
+
+class Horarios(BaseModel):
+    manana: bool
+    noche: bool
+
+
+@app.get("/rutinas")
+def horarios():
+    return diario.estado()
+
+
+@app.post("/rutinas/ajustes")
+def programar(datos: Horarios):
+    return diario.configurar(datos.manana, datos.noche)
+
+
+@app.post("/rutinas/enlace")
+def vincular_rutinas():
+    return {"clave": diario.clave(True)}
+
+
+@app.delete("/rutinas/enlace")
+def revocar_rutinas():
+    diario.clave(False)
+    return {"ok": True}
+
+
+def lectura_diaria(audio, prueba=False):
+    if not audio:
+        raise HTTPException(503, "El audio todavía no está listo. Puedes leer el resumen en Avisos.")
+    return Response(audio, media_type="audio/mpeg", headers={
+        "Content-Disposition": 'attachment; filename="Jarvis.mp3"',
+        "X-Jarvis-Rutina": "prueba" if prueba else "resumen"})
+
+
+@app.get("/rutinas/audio/{clave_dia}")
+def reproducir_diario(clave_dia: str, request: Request):
+    # Safari comprueba la reproducción mediante una primera petición parcial.
+    audio = diario.audio_guardado(clave_dia, local())
+    if not audio:
+        raise HTTPException(404, "Lectura no disponible.")
+    headers = {"Accept-Ranges": "bytes"}
+    rango = re.fullmatch(r"bytes=(\d{1,15})-(\d{0,15})", request.headers.get("range", ""))
+    if rango:
+        inicio = int(rango[1])
+        fin = min(int(rango[2]), len(audio)-1) if rango[2] else len(audio)-1
+        if inicio > fin:
+            return Response(status_code=416, headers={"Content-Range": f"bytes */{len(audio)}"})
+        headers["Content-Range"] = f"bytes {inicio}-{fin}/{len(audio)}"
+        return Response(audio[inicio:fin+1], status_code=206, media_type="audio/mpeg", headers=headers)
+    return Response(audio, media_type="audio/mpeg", headers=headers)
+
+
+@app.post("/rutinas/atajo")
+async def atajo_diario(request: Request):
+    try:
+        audio = await diario.atajo(request.headers.get("x-jarvis-rutina"), routine_service)
+        if audio == b"":
+            return Response(status_code=204)
+        if audio is not None:
+            return lectura_diaria(audio)
+        return lectura_diaria(await diario.prueba(), prueba=True)
+    except PermissionError:
+        raise HTTPException(401, "Falta una clave de rutinas válida.")
+    except Exception:
+        raise HTTPException(503, "La lectura no está disponible.")
 
 
 @app.post("/bienvenida")
