@@ -508,3 +508,90 @@ dialog p{color:var(--muted);line-height:1.65}
 #dailyBox #dailyInfo:empty{display:none}
 .alert-card[data-kind=diario]{background:linear-gradient(115deg,#0b2b39,#0d1c30)}
 #dailyStop{position:sticky;top:6px;z-index:2}
+
+/* Gastos */
+.quickTools{display:flex;justify-content:center;align-items:stretch;gap:9px;margin:13px auto 0;max-width:min(91vw,592px)}
+.quickTools #focus{margin:0;min-width:0}
+#openExpenses{flex:none;background:#092624b8;border:1px solid #337c7399;border-radius:24px;padding:7px 14px;gap:8px;color:#74f5cd;font-size:13px;font-weight:700}
+#openExpenses svg{width:17px;height:17px}
+#openExpenses:hover{background:#12463d}
+#expenses{--mint:#78f2ce;width:min(490px,100vw);padding: max(22px,env(safe-area-inset-top)) 23px max(32px,env(safe-area-inset-bottom));background:radial-gradient(ellipse at top right,#102e39,transparent 45%),#08111c;overscroll-behavior:contain;font-variant-numeric:tabular-nums}
+#expenses h2{font-size:23px;gap:12px;font-weight:650}
+#expenseTitle svg{color:var(--mint)}
+#expenseClose{border:1px solid #33505c;background:#142837}
+#expenseNote{font-size:13px;color:var(--ice);margin-bottom:0}
+#expenseNote:empty{display:none}
+#ledger,#expenseForm{margin-top:20px}
+.balanceBox{position:relative;isolation:isolate;border:1px solid #297068;border-radius:23px;padding:21px;overflow:hidden;background:radial-gradient(circle at 100% 25%,#196a68a6,transparent 48%),linear-gradient(120deg,#0e3639,#0a202e 78%)}
+.balanceArt{position:absolute;right:-12px;top:6px;width:41%;height:94%;z-index:-1;stroke:#6bffdb90;stroke-width:.9}
+.balanceArt circle:nth-child(2),.balanceArt circle:nth-child(4){stroke:#72d6ff}
+.balanceArt path{stroke:#acf5e4;stroke-width:2}
+.balanceArt circle:last-child{stroke-dasharray:1 4}
+.balanceLabel{letter-spacing:.12em;text-transform:uppercase;font-size:11px;color:#a4e0d4;font-weight:700}
+.balanceBox strong{display:block;font-size:clamp(29px,8.6vw,41px);letter-spacing:-.04em;line-height:1.3;margin:7px 0 2px;overflow-wrap:anywhere;text-shadow:0 2px 8px #08202b}
+#netLabel{font-size:15px;color:var(--mint);font-weight:750}
+#netLabel[data-sign="-1"]{color:#ffca91}
+#expenses small{display:block;color:#96afbf;font-size:12px;line-height:1.45}
+.balanceBox small{margin-top:4px}
+.moneyButtons{display:flex;gap:10px;margin:14px 0 18px}
+.moneyButtons button{background:#102230;border:1px solid #274857;color:#c6dfeb;min-height:48px;flex:1;font-size:14px;font-weight:700;border-radius:15px}
+.moneyButtons .moneyPrimary{background:var(--mint);color:#072623;border-color:transparent;flex:1.12}
+#expenses .moneyPrimary:hover{color:#041615;background:#a8ffe1}
+.monthBar,.ledgerHead{display:flex;align-items:center;justify-content:space-between}
+.monthBar button,.ledgerHead button{height:40px;width:40px;color:var(--ice);border-radius:12px}
+#monthForward svg{transform:rotate(180deg)}
+#expenses button:disabled{opacity:.38}
+.monthStats,.moneyPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.monthStats{margin:8px 0 17px}
+.monthStats div,.splitSummary div{background:#0e1c2b;border:1px solid #20364a;border-radius:16px;padding:14px 13px;font-size:13px;color:#bfd2e2}
+.monthStats strong,.splitSummary strong{display:block;font-size:clamp(18px,5vw,23px);color:#f4faff;letter-spacing:-.03em;overflow-wrap:anywhere;margin:4px 0}
+.monthStats div+div strong,.splitSummary div+div strong{color:var(--ice)}
+.ledgerHead h3{font-size:17px;margin:0}
+.choiceRow{display:flex;gap:3px;background:#050e19;border:1px solid #213648;padding:4px;border-radius:14px;margin:7px 0 10px}
+.choiceRow button{flex:1;color:#9bb2c6;font-size:14px;border-radius:10px;min-height:40px;font-weight:650}
+#expenseFilters button{font-size:12px;white-space:nowrap;min-height:36px}
+.choiceRow [aria-pressed=true]{color:var(--ice);background:#123648;box-shadow:inset 0 0 0 1px #245c72}
+.movement{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:11px;text-align:left;width:100%;padding:16px 0;border-bottom:1px solid #192c3e}
+.movement strong{font-size:14px;font-weight:700;overflow-wrap:anywhere}
+.movement span:nth-child(3){text-align:right}
+.movement small{margin-top:4px}
+.movementIcon{display:grid;place-items:center;width:38px;height:38px;color:#c3afff;background:#241f40;border-radius:13px}
+[data-kind=compartido] .movementIcon{color:var(--ice);background:#0b2e42}
+[data-kind=abono] .movementIcon{color:var(--mint);background:#0c332e}
+.movementNext{color:#7893a9;font-size:20px}
+.emptyLedger{text-align:center;font-size:14px;margin:18px 0;padding:25px 16px;border:1px dashed #25445a;border-radius:16px}
+.emptyLedger p{margin-bottom:0}
+#expenseForm label{display:block;min-width:0;font-size:14px;color:#bfd2e2;font-weight:600}
+#expenseForm input,#expenseForm select{display:block;width:100%;min-width:0;max-width:100%;font:inherit;font-size:16px;color:white;background:#0d2031;border:1px solid #2b4355;border-radius:13px;min-height:46px;padding:9px 11px;margin:6px 0 15px}
+#expenseForm input:focus,#expenseForm select:focus{outline:1px solid var(--ice)}
+#expenseForm .amountBox{padding:15px 18px;margin:17px 0;border-radius:18px;background:#0d2e34;border:1px solid #225953}
+.amountBox div{display:flex;align-items:center;color:var(--mint);font-size:23px}
+.amountBox span:last-child{font-weight:700;font-size:13px;letter-spacing:.09em}
+#expenseForm #expenseAmount{flex:1;background:none;margin:0 8px;border:0;border-bottom:1px solid transparent;outline:none;padding:0;border-radius:0;font-size:clamp(25px,8vw,34px);font-weight:650;letter-spacing:-.035em}
+#expenseForm #expenseAmount:focus{border-color:#54b7a6}
+#expenseForm input::placeholder{color:#829db0}
+#expenseForm h3{font-weight:600;margin:4px 0 8px}
+#expenseSplit{margin-top:17px}
+#expenseEffect{font-size:14px;color:#a3daca}
+#expenseDelete{margin:auto;color:#ffacaa;min-height:43px;font-size:14px}
+#expenseDelete svg{height:16px;width:16px}
+@media(max-width:680px),(max-height:710px){
+  .quickTools{margin-top:7px;gap:6px}
+  #openExpenses{padding:5px 11px;font-size:12px;gap:6px}
+}
+@media(max-width:410px){
+  #expenses{padding-inline:16px}
+  .balanceBox{padding:17px}
+  .monthStats,.moneyPair{gap:8px}
+  .monthStats div,.splitSummary div{padding:12px 10px;font-size:12px}
+  #expenses small{font-size:11px}
+  .movement{gap:8px}
+  .movementIcon{width:32px;height:34px}
+  .moneyButtons button{font-size:13px}
+}
+@media(max-width:350px){
+  .quickTools #focus svg:last-child{display:none}
+  #expenseFilters button{font-size:11px}
+  #expenseForm .moneyPair:not(.splitSummary){grid-template-columns:1fr}
+  .movement strong{font-size:13px}
+}

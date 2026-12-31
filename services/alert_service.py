@@ -75,6 +75,12 @@ class Avisos:
         with self.db() as db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS config (nombre TEXT PRIMARY KEY, valor BLOB NOT NULL);
+                CREATE TABLE IF NOT EXISTS gastos (
+                    id TEXT PRIMARY KEY, version INTEGER NOT NULL, fecha TEXT NOT NULL,
+                    concepto TEXT NOT NULL, tipo TEXT NOT NULL, pago TEXT NOT NULL,
+                    total INTEGER NOT NULL CHECK(total>0), categoria TEXT NOT NULL,
+                    mi_parte INTEGER, parte INTEGER NOT NULL, saldo INTEGER NOT NULL);
+                CREATE INDEX IF NOT EXISTS gastos_fecha ON gastos(fecha);
                 CREATE TABLE IF NOT EXISTS diarios (
                     clave TEXT PRIMARY KEY, turno TEXT NOT NULL, cita INTEGER NOT NULL,
                     texto TEXT NOT NULL, audio BLOB, reintento INTEGER DEFAULT 0, intentos INTEGER DEFAULT 0);

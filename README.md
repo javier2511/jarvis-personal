@@ -1,6 +1,19 @@
-# Jarvis personal · versión 3.5.5
+# Jarvis personal · versión 3.6.0
 
 La página está en `/web/`. La ruta `/` responde con el estado de la API.
+
+## Gastos en la versión 3.6.0
+
+Abre **Gastos** junto a **Mi día** o entra en `/web/#gastos`. El registro pertenece a la cuenta privada de Jarvis. Todos los importes están en pesos mexicanos. La fecha inicial es hoy en Ciudad de México.
+
+- **Nuevo gasto → Personal** suma el importe completo a tu gasto del mes.
+- **Nuevo gasto → En pareja** pide quién pagó. Con 50 / 50, si sobra un centavo lo absorbe quien pagó. En **Personalizado** escribe cuánto te toca en pesos y Jarvis asigna el resto a tu pareja.
+- **Registrar abono** anota dinero que uno ya devolvió al otro. El abono ajusta el saldo sin aumentar el gasto mensual. Jarvis no mueve dinero.
+- El saldo entre los dos incluye todos los meses. **Mi gasto del mes** suma tus gastos personales y tu parte de los compartidos. **Gastos compartidos** muestra el importe completo de los gastos en pareja. Usa las flechas para cambiar de mes y toca un movimiento para editarlo o eliminarlo con confirmación.
+
+Puedes decir o escribir «Abre mis gastos», «Gasté 350 en gasolina» o «Anota un gasto compartido de 600 pesos en cena, pagó mi novia». Las órdenes reconocidas abren un borrador y requieren tocar **Guardar gasto**. Revisa importe, fecha, concepto, categoría y quién pagó antes de confirmar.
+
+Los importes se almacenan en centavos en la tabla `gastos` del volumen privado de SQLite. Se conservan hasta su eliminación. Los formularios y cálculos funcionan sin consultar al modelo de lenguaje. Las órdenes habladas usan la transcripción habitual de Jarvis. Los datos del registro no se incorporan automáticamente al chat, informes ni avisos.
 
 ## Rutinas de voz en la versión 3.5.5
 

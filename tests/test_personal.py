@@ -307,9 +307,84 @@ class PersonalTest(unittest.TestCase):
             self.client.delete("/rutinas/enlace")
             self.assertEqual(anon.post(ruta).status_code,401)
 
+    def cuentas(self):
+        from services.alert_service import Avisos
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        servicio = Avisos(self.path.parent/(secrets.token_hex(8)+".sqlite3"))
+        self.enterContext(patch.object(self.api.gastos,"almacen",return_value=servicio))
+        self.enterContext(patch.object(self.api.gastos,"local",return_value=datetime(2026,2,3,tzinfo=ZoneInfo("America/Mexico_City"))))
+        return {"version":0,"fecha":"2026-02-01","total":50001,"concepto":"Cena",
+                "tipo":"compartido","pago":"yo","categoria":"Comida"}
+
+    def test_gastos_privados_y_borrador_sin_guardar(self):
+        datos=self.cuentas()
+        ruta="/gastos/"+secrets.token_hex(16)
+        with TestClient(self.api.app,base_url="https://testserver") as anon:
+            self.assertEqual(anon.get("/gastos").status_code,401)
+            self.assertEqual(anon.put(ruta,json=datos).status_code,401)
+            self.assertEqual(anon.delete(ruta+"?version=1").status_code,401)
+        with patch.object(self.api.jarvis,"procesar_comando") as ai:
+            r=self.comando("Jarvis, anota un gasto compartido de $1,250.50 en comida, pagó mi novia.")
+            self.assertEqual(r["gastos"],{"vista":"nuevo","total":125050,"tipo":"compartido",
+                                          "concepto":"comida","pago":"ella"})
+            self.assertEqual(self.comando("Gasté 89,90 en café")["gastos"]["total"],8990)
+            self.assertEqual(self.comando("Abre mis gastos")["gastos"]["vista"],"historial")
+            self.assertEqual(self.comando("Gasté 350 en cena con mi novia")["gastos"]["tipo"],"compartido")
+            ai.assert_not_called()
+        self.assertFalse(self.client.get("/sesion").json()["turnos"])
+        r=self.client.get("/gastos")
+        self.assertEqual(r.headers["cache-control"],"no-store")
+        self.assertEqual(r.json()["movimientos"],[])
+
+    def test_gastos_centavos_saldo_y_cambio_de_mes(self):
+        gasto=self.cuentas()
+        def crear(**cambios):
+            r=self.client.put("/gastos/"+secrets.token_hex(16),json=dict(gasto,**cambios))
+            self.assertEqual(r.status_code,200)
+        crear(fecha="2026-01-31")
+        enero=self.client.get("/gastos?mes=2026-01").json()
+        self.assertEqual(enero["mi_gasto"],25001)
+        self.assertEqual(enero["saldo"],25000)
+        crear(pago="ella",total=20001)
+        crear(tipo="personal",total=6500)
+        crear(tipo="abono",pago="ella",total=5000)
+        crear(pago="ella",total=90000,mi_parte=18000)
+        resumen=self.nueva().get("/gastos").json()
+        self.assertEqual(resumen["saldo"],-8000)
+        self.assertEqual(resumen["mi_gasto"],34500)
+        self.assertEqual(resumen["compartido"],110001)
+        self.assertEqual(len(resumen["movimientos"]),4)
+        crear(tipo="abono",pago="yo",total=8000)
+        self.assertEqual(self.client.get("/gastos?mes=2026-01").json()["saldo"],0)
+        self.assertEqual(self.client.get("/gastos").json()["mi_gasto"],34500)
+
+    def test_gastos_sin_duplicados_edicion_y_borrado(self):
+        gasto=self.cuentas()
+        ruta="/gastos/"+secrets.token_hex(16)
+        self.assertEqual(self.client.put(ruta,json=gasto).status_code,200)
+        self.assertEqual(self.client.put(ruta,json=gasto).status_code,409)
+        gasto.update(version=1,pago="ella",mi_parte=30000)
+        self.assertEqual(self.client.put(ruta,json=gasto).status_code,200)
+        self.assertEqual(self.client.put(ruta,json=gasto).status_code,409)
+        self.assertEqual(self.client.delete(ruta+"?version=1").status_code,409)
+        self.assertEqual(self.client.get("/gastos").json()["saldo"],-30000)
+        self.assertEqual(self.client.delete(ruta+"?version=2").status_code,200)
+        self.assertEqual(self.client.get("/gastos").json()["saldo"],0)
+
+    def test_gastos_no_permite_importes_ni_repartos_invalidos(self):
+        gasto=self.cuentas()
+        for invalido in [{"concepto":" "},{"total":0},{"total":True},{"total":-1},{"total":1.4},
+                         {"pago":"otro"},{"mi_parte":50002},{"mi_parte":-1},{"saldo":220},
+                         {"tipo":"personal","pago":"ella"},{"fecha":"2026-02-04"},{"tipo":"abono","mi_parte":1}]:
+            r=self.client.put("/gastos/"+secrets.token_hex(16),json=dict(gasto,**invalido))
+            self.assertEqual(r.status_code,422,invalido)
+        self.assertEqual(self.client.get("/gastos?mes=2025-13").status_code,422)
+        self.assertFalse(self.client.get("/gastos").json()["movimientos"])
+
     def test_despliegue(self):
         with TestClient(self.api.app, base_url="https://testserver") as anon:
-            self.assertEqual(anon.get("/").json()["version"],"3.5.5")
+            self.assertEqual(anon.get("/").json()["version"],"3.6.0")
             page = anon.get("/web/")
             self.assertIn("frame-ancestors 'none'",page.headers["content-security-policy"])
             self.assertEqual(page.headers["cache-control"],"no-store")

@@ -21,6 +21,7 @@ import personal
 import access
 import alerts
 from services import daily_service as diario
+from services import expense_service as gastos
 from services import context_service as contexto
 from services.alert_service import local, almacen, recomendacion
 import session
@@ -39,11 +40,12 @@ from services.routine_service import RoutineService
 # APLICACIÓN Y SERVICIOS
 # -----------------------------------------------------------------------------
 
-app = FastAPI(title="Jarvis API", version="3.5.5", lifespan=alerts.ciclo)
+app = FastAPI(title="Jarvis API", version="3.6.0", lifespan=alerts.ciclo)
 app.middleware("http")(personal.acceso_privado)
 app.include_router(personal.router)
 app.include_router(access.router)
 app.include_router(alerts.router)
+app.include_router(gastos.router)
 
 session_secret = os.getenv("SESSION_SECRET")
 
@@ -89,6 +91,10 @@ def _preparar_respuesta(
             "La acción terminó, pero no recibí una respuesta para mostrar."
         )
 
+    # Los importes y conceptos del formulario no pasan al contexto del modelo.
+    if isinstance(resultado_crudo, dict) and "gastos" in resultado_crudo:
+        return {"usuario": texto_usuario, "resultado": texto_respuesta, "texto_voz": "",
+                "acciones": [], "gastos": resultado_crudo["gastos"]}
     historial = texto_respuesta
     if isinstance(resultado_crudo, dict):
         if resultado_crudo.get("panel", {}).get("tipo") == "contexto":
@@ -214,6 +220,10 @@ def adelantar(datos: Adelanto):
 
 
 def procesar(texto, lista_id):
+    gasto = gastos.orden(texto)
+    if gasto:
+        mensaje = "Revisa los datos antes de guardar." if gasto["vista"] == "nuevo" else "Aquí tienes tus gastos."
+        return {"texto": mensaje, "gastos": gasto}
     tema = contexto.intencion(texto)
     if tema:
         recientes = lecturas_de_hoy(local())
