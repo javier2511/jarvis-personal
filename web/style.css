@@ -609,3 +609,74 @@ dialog p{color:var(--muted);line-height:1.65}
 #expenseFilters button{flex:auto}
 #advanceHint{font-size:14px;color:#fac7db;line-height:1.55;margin:14px 0}
 @media(max-width:380px){#expenseTypes button{font-size:12px}#myAdvances{padding:10px;gap:7px;font-size:13px}#myAdvances strong{font-size:15px}}
+
+/* Libreta */
+#openBook{flex:none;border:1px solid #7867a8a6;border-radius:24px;padding:7px 14px;gap:7px;color:#d3baff;background:#201932bf;font-size:13px;font-weight:700}
+#openBook svg{width:17px;height:17px}
+#openBook:hover{background:#392956}
+#notebook{--lilac:#d6bdff;width:min(500px,100vw);padding:max(23px,env(safe-area-inset-top)) 22px max(32px,env(safe-area-inset-bottom));background:radial-gradient(ellipse at top right,#241e3d,transparent 45%),#08111c;overscroll-behavior:contain}
+#notebook h2{font-weight:650;font-size:22px;gap:12px}
+#notebook h2 svg,#bookStatus,.bookNote b{color:var(--lilac)}
+#bookClose,#bookRefresh{background:#ffffff08;border:1px solid #ffffff17}
+#capture{--ink:var(--lilac);background:linear-gradient(115deg,#241d38,#11192b);border-radius:20px;border:1px solid #56426f;margin-top:19px;padding:12px}
+#capture[data-type=tareas]{--ink:var(--ice);background:linear-gradient(115deg,#0f2b3a,#11192b);border-color:#245a72}
+.captureKinds,.captureFoot,.bookTools,#pinField,.bookTask,.bookTools label,#bookRows h3,.bookNote small{display:flex;align-items:center;gap:8px}
+.captureKinds button{border-radius:14px;padding:8px 13px;font-size:14px;color:#afbed1;font-weight:650;gap:6px}
+.captureKinds svg,.bookTools svg,#bookDelete svg{width:17px;height:17px}
+.captureKinds [aria-pressed=true]{background:#f9f6ff10;color:var(--ink);box-shadow:inset 0 0 0 1px #ffffff20}
+#capture.editing .captureKinds button:disabled{display:none}
+#bookText,#bookSearch{background:none;resize:none;display:block;outline:none;color:inherit;border:none;min-width:0;font:500 16px/1.55 Manrope,system-ui,sans-serif;width:100%;padding:0}
+#bookText{margin:10px 0 12px;padding:6px;border-radius:8px;min-height:78px;max-height:40dvh;field-sizing:content}
+#bookText:focus,.bookTools label:focus-within{outline:1px solid #a7d5ff6e}
+#bookText::placeholder,#bookSearch::placeholder{color:#a5b1c9}
+#capture.editing[data-type=notas] #bookText{min-height:36dvh}
+.captureFoot{gap:6px;font-size:13px}
+#pinField{gap:6px;color:#d6cbe6;cursor:pointer;min-height:40px}
+#bookPin{accent-color:var(--lilac);width:16px;height:16px}
+#dueField{display:block;font-size:13px;color:#a9c7df;margin:0 4px 12px}
+#bookTime{width:100%;min-width:0;max-width:100%;display:block;background:#0a1524;border-radius:10px;border:1px solid #2e526a;padding:8px;margin-top:5px;font-size:16px;min-height:42px;appearance:none}
+#bookSave{margin-left:auto;background:var(--ink);color:#100d1a;border-radius:13px;padding:0 16px;font-weight:750;min-height:42px;font-size:14px}
+#bookDelete,.removeDone{color:#ffabae;min-height:40px;min-width:36px}
+#bookCancel{min-height:40px;color:#bbc6d6}
+#bookStatus,#bookRows p{font-size:13px;margin:12px 2px}
+#bookStatus:empty{display:none}
+.bookTools{margin:19px 0 10px}
+.bookTools label,#bookRefresh{border:1px solid #24384d;border-radius:14px;height:44px;background:#0e1b2b;color:#a8bed0}
+.bookTools label{flex:1;min-width:0;padding:0 11px}
+#bookSearch{color:#f0f4fc}
+#bookRefresh{width:44px}
+#bookFilter [data-filter=notas][aria-pressed=true]{background:#352849;color:var(--lilac);box-shadow:inset 0 0 0 1px #594178}
+#bookRows h3{justify-content:space-between;font-size:16px;margin:20px 2px 10px}
+#bookRows h3 button{font-size:13px;color:var(--ice)}
+.bookNote,.bookTask{width:100%;background:#101d2b;border:1px solid #26384b;border-radius:15px;margin:8px 0;text-align:left;overflow-wrap:anywhere}
+.bookTask{padding:6px 11px 6px 4px;gap:3px}
+.bookCheck{width:42px;height:44px;flex:none;color:var(--ice);font-size:18px;position:relative}
+.bookCheck:before{content:"";position:absolute;border-radius:8px;border:1.5px solid #6acddd;width:21px;height:21px}
+.taskBody,.bookNote{display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:5px;min-width:0}
+.taskBody{flex:1;min-height:44px;padding:5px 0;justify-content:center}
+#bookRows strong{font-weight:650;line-height:1.5}
+#bookRows small{color:#9fb5cd;font-size:12px}
+#bookRows .late{color:#ffb9a0}
+.bookNote{padding:14px 16px;background:linear-gradient(106deg,#211e34,#121c2b);border-color:#3c3453}
+.bookNote strong,.bookNote span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;white-space:pre-wrap}
+.bookNote span{color:#c3cde0;line-height:1.6;font-size:14px}
+.bookNote small{margin-top:4px}
+#bookRows summary{cursor:pointer;color:#afc0d2;padding:16px 0;font-size:14px}
+.done strong{text-decoration:line-through;color:#a3b5c7}
+.removeDone{font-size:12px}
+@media(max-width:680px),(max-height:710px){
+  #openBook{padding:5px 10px;font-size:12px;gap:5px}
+}
+@media(max-width:570px){
+  .quickTools #focus span,.quickTools #focus svg:last-child{display:none}
+  .quickTools #focus{gap:6px}
+  .quickTools #focus b{border:0;padding:0;white-space:nowrap}
+  #notebook{padding-inline:16px}
+  #capture.editing .captureFoot{flex-wrap:wrap}
+  #capture.editing #pinField{order:-1;width:100%}
+}
+@media(max-width:370px){
+  .quickTools #focus,#openBook,#openExpenses{padding-inline:8px}
+  .quickTools #focus svg:first-child{display:none}
+  #bookSave{padding-inline:10px;font-size:13px}
+}

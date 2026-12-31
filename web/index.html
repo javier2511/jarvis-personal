@@ -22,10 +22,14 @@
   <script defer src="/web/studio.js"></script>
   <script defer src="/web/access.js"></script>
   <script defer src="/web/expenses.js"></script>
+  <script defer src="/web/notebook.js"></script>
   <script defer src="/web/script.js"></script>
 </head>
 <body class="locked" data-state="idle">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="noteIcon" viewBox="0 0 24 24"><path d="M14 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9zM14 21v-5a2 2 0 0 1 2-2h5M7 8h10m-10 4h5"/></symbol>
+    <symbol id="findIcon" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+    <symbol id="taskIcon" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="6"/><path d="m8 12 3 3 5-6"/></symbol>
     <symbol id="wallet" viewBox="0 0 24 24"><path d="M19 7V4a1 1 0 0 0-1.2-1L5 5.3A2.5 2.5 0 0 0 3 8v10a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-3M4 7h16a1 1 0 0 1 1 1v3"/><path d="M22 11h-5a2.5 2.5 0 1 0 0 5h5zM17.5 13.5h.1"/></symbol>
     <symbol id="moneyAdvance" viewBox="0 0 24 24"><path d="M4 11a4.5 4.5 0 1 1 8-4 4.5 4.5 0 1 1 8 4l-8 8z"/><path d="M3 22h18"/></symbol>
     <symbol id="moneySwap" viewBox="0 0 24 24"><path d="M3 8h17l-4-4M21 16H4l4 4"/></symbol>
@@ -58,7 +62,7 @@
   <header>
     <div class="brand">
       <svg viewBox="0 0 42 44" aria-hidden="true"><path d="M4 24V12L21 2l17 10v20L21 42 5 32" stroke-width="2.6"/><path d="M14 13h14v15l-7 4-9-5" stroke-width="4"/></svg>
-      JARVIS <small>3.6.1</small>
+      JARVIS <small>3.7.0</small>
     </div>
     <div class="tools">
     <nav class="private">
@@ -87,6 +91,7 @@
       <button id="focus" class="private" aria-label="Abrir Mi día">
         <svg><use href="#focusIcon"/></svg><b>Mi día</b><span id="nextStep">Ver prioridades</span><svg><use href="#corner"/></svg>
       </button>
+      <button id="openBook" aria-label="Abrir notas y tareas"><svg><use href="#noteIcon"/></svg>Notas y tareas</button>
       <button id="openExpenses" aria-label="Abrir gastos"><svg><use href="#wallet"/></svg>Gastos</button>
       </div>
     </section>
@@ -171,6 +176,39 @@
       <button id="refreshDay"><svg><use href="#refreshIcon"/></svg>Actualizar</button>
     </div>
     <div id="dayContent"></div>
+  </dialog>
+  <dialog id="notebook" aria-labelledby="bookTitle">
+    <div class="chatHead">
+      <h2 id="bookTitle"><svg><use href="#noteIcon"/></svg>Notas y tareas</h2>
+      <button id="bookClose" class="icon" aria-label="Cerrar notas y tareas"><svg><use href="#close"/></svg></button>
+    </div>
+    <form id="capture" autocomplete="off">
+      <div class="captureKinds" role="group" aria-label="Qué quieres guardar">
+        <button type="button" data-kind="notas" aria-pressed="true"><svg><use href="#noteIcon"/></svg>Nota</button>
+        <button type="button" data-kind="tareas" aria-pressed="false"><svg><use href="#taskIcon"/></svg>Tarea</button>
+      </div>
+      <textarea id="bookText" rows="2" required maxlength="12000" aria-label="Contenido" placeholder="¿Qué quieres recordar?"></textarea>
+      <label id="dueField" hidden>Aviso opcional · CDMX<input type="datetime-local" id="bookTime"></label>
+      <div class="captureFoot">
+        <button id="bookDelete" type="button" hidden aria-label="Eliminar"><svg><use href="#trash"/></svg></button>
+        <label id="pinField"><input type="checkbox" id="bookPin">Fijar arriba</label>
+        <button id="bookCancel" type="button" hidden>Cancelar</button>
+        <button id="bookSave">Guardar nota</button>
+      </div>
+    </form>
+    <p id="bookStatus" role="status"></p>
+    <div id="bookList">
+      <div class="bookTools">
+        <label><svg><use href="#findIcon"/></svg><input type="search" id="bookSearch" aria-label="Buscar en la lista" placeholder="Buscar en la lista" autocomplete="off"></label>
+        <button id="bookRefresh" aria-label="Actualizar lista"><svg><use href="#refreshIcon"/></svg></button>
+      </div>
+      <div id="bookFilter" class="choiceRow" role="group" aria-label="Filtrar lista">
+        <button data-filter="todo" aria-pressed="true">Todo</button>
+        <button data-filter="notas">Notas</button>
+        <button data-filter="tareas">Tareas</button>
+      </div>
+      <div id="bookRows"></div>
+    </div>
   </dialog>
   <dialog id="expenses" aria-labelledby="expenseTitle">
     <div class="chatHead">

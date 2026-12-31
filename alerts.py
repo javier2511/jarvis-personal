@@ -59,6 +59,11 @@ class Pendiente(BaseModel):
     vence: str | None = Field(default=None, pattern=r"^\d{4}-\d\d-\d\dT\d\d:\d\d$")
 
 
+class Edicion(Pendiente):
+    anterior: str = Field(min_length=1, max_length=180)
+    aviso_anterior: int | None = Field(ge=0, le=2**53-1)
+
+
 class Cambio(BaseModel):
     accion: Literal["completar", "reabrir", "posponer"]
 
@@ -100,6 +105,34 @@ def crear(datos: Pendiente):
         return {"id": almacen().crear(datos.titulo, fecha)}
     except ValueError as exc:
         raise HTTPException(422, str(exc))
+
+
+@router.put("/pendientes/{clave}")
+def editar(clave: str, datos: Edicion):
+    titulo = " ".join(datos.titulo.split())
+    if not titulo:
+        raise HTTPException(422, "Escribe el título de la tarea.")
+    try:
+        fecha = datetime.fromisoformat(datos.vence).replace(tzinfo=CDMX) if datos.vence else None
+    except ValueError:
+        raise HTTPException(422, "Fecha inválida.")
+    vence = int(fecha.timestamp()) if fecha else None
+    # Un aviso de voz puede incluir segundos que el selector de minutos no muestra.
+    if vence is not None and datos.aviso_anterior is not None and vence // 60 == datos.aviso_anterior // 60:
+        vence = datos.aviso_anterior
+    if vence is not None and vence != datos.aviso_anterior and vence <= local().timestamp():
+        raise HTTPException(422, "Elige una hora futura de Ciudad de México.")
+    with almacen().db() as db:
+        cambio = db.execute(
+            "UPDATE tareas SET titulo=?,vence=? WHERE id=? AND hecha=0 AND titulo=? AND vence IS ?",
+            (titulo, vence, clave, datos.anterior, datos.aviso_anterior))
+        if not cambio.rowcount:
+            raise HTTPException(409, "La tarea cambió. Actualiza la lista antes de volver a editarla.")
+        if vence != datos.aviso_anterior:
+            db.execute("DELETE FROM avisos WHERE clave IN (?,?)", (clave, "cruce-" + clave))
+        else:
+            db.execute("UPDATE avisos SET titulo=? WHERE clave=? AND tipo='pendiente'", (titulo, clave))
+    return {"ok": True}
 
 
 @router.patch("/pendientes/{clave}")

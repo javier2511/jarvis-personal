@@ -1,6 +1,14 @@
-# Jarvis personal · versión 3.6.1
+# Jarvis personal · versión 3.7.0
 
 La página está en `/web/`. La ruta `/` responde con el estado de la API.
+
+## Notas y tareas en la versión 3.7.0
+
+Abre **Notas y tareas** en el inicio o entra en `/web/#libreta`. Elige **Nota** para guardar texto, o **Tarea** para añadir un pendiente con aviso opcional en hora de CDMX. En **Todo** se ven ambas listas. También puedes abrir `/web/#notas` o `/web/#tareas` y buscar por texto. Toca una nota o una tarea pendiente para editarla. Las notas fijadas aparecen primero en su lista.
+
+Prueba «Jarvis, guarda una nota, el coche está en el lugar B14», «Crea una tarea llamar al taller mañana a las nueve» o «Muéstrame mis notas y tareas». Las órdenes explícitas guardan de inmediato. La libreta comparte las tareas con **Pendientes** y **Mi día**. Al reabrir una tarea se quita su aviso anterior.
+
+Las notas permanecen en la base privada de Jarvis hasta que las elimines. Se mantienen separadas de los recuerdos, los resúmenes y el historial del modelo. La voz usa la transcripción habitual. La libreta no sincroniza con Plan de Semana. Puedes copiar texto de esa app y pegarlo en el formulario.
 
 ## Gastos en la versión 3.6.1
 

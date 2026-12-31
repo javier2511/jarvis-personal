@@ -88,6 +88,9 @@ class Avisos:
                     id BLOB PRIMARY KEY, vence REAL NOT NULL, fallos INTEGER NOT NULL DEFAULT 0);
                 CREATE TABLE IF NOT EXISTS llaves (
                     id BLOB PRIMARY KEY, publica BLOB NOT NULL, contador INTEGER NOT NULL);
+                CREATE TABLE IF NOT EXISTS notas (
+                    id TEXT PRIMARY KEY, texto TEXT NOT NULL, modificada INTEGER NOT NULL,
+                    fijada INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL);
                 CREATE TABLE IF NOT EXISTS tareas (
                     id TEXT PRIMARY KEY, titulo TEXT NOT NULL, vence INTEGER, hecha INTEGER DEFAULT 0);
                 CREATE TABLE IF NOT EXISTS avisos (

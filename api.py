@@ -22,6 +22,7 @@ import access
 import alerts
 from services import daily_service as diario
 from services import expense_service as gastos
+from services import note_service as notas
 from services import context_service as contexto
 from services.alert_service import local, almacen, recomendacion
 import session
@@ -40,12 +41,13 @@ from services.routine_service import RoutineService
 # APLICACIÓN Y SERVICIOS
 # -----------------------------------------------------------------------------
 
-app = FastAPI(title="Jarvis API", version="3.6.1", lifespan=alerts.ciclo)
+app = FastAPI(title="Jarvis API", version="3.7.0", lifespan=alerts.ciclo)
 app.middleware("http")(personal.acceso_privado)
 app.include_router(personal.router)
 app.include_router(access.router)
 app.include_router(alerts.router)
 app.include_router(gastos.router)
+app.include_router(notas.router)
 
 session_secret = os.getenv("SESSION_SECRET")
 
@@ -91,6 +93,10 @@ def _preparar_respuesta(
             "La acción terminó, pero no recibí una respuesta para mostrar."
         )
 
+    # Una orden de la libreta no se agrega al historial del modelo ni se lee en voz alta.
+    if isinstance(resultado_crudo, dict) and "libreta" in resultado_crudo:
+        return {"usuario": texto_usuario, "resultado": texto_respuesta, "texto_voz": "",
+                "acciones": [], "libreta": resultado_crudo["libreta"]}
     # Los importes y conceptos del formulario no pasan al contexto del modelo.
     if isinstance(resultado_crudo, dict) and "gastos" in resultado_crudo:
         return {"usuario": texto_usuario, "resultado": texto_respuesta, "texto_voz": "",
@@ -220,6 +226,9 @@ def adelantar(datos: Adelanto):
 
 
 def procesar(texto, lista_id):
+    entrada = notas.orden(texto)
+    if entrada:
+        return entrada
     gasto = gastos.orden(texto)
     if gasto:
         mensaje = "Revisa los datos antes de guardar." if gasto["vista"] == "nuevo" else "Aquí tienes tus gastos."

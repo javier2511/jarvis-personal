@@ -363,7 +363,7 @@ const Alerts = (() => {
   }
   document.addEventListener('visibilitychange',poll);
   return {
-    open,
+    open, poll,
     start() {
       clearInterval(timer);
       timer = setInterval(poll,30000);

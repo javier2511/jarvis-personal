@@ -37,7 +37,7 @@ function setState(next) {
     $(id).disabled = !enabled.includes(next) || !name;
     $(id).setAttribute('aria-label',live && next === 'listening' ? 'Enviar ahora' : label);
   }
-  document.querySelectorAll('#shortcuts button, #command .send, #memory, #alerts, #focus, #openExpenses, .day-action, .task-link, #restart, #home, #resume, #refresh, .mail-actions button, .player-actions button')
+  document.querySelectorAll('#shortcuts button, #command .send, #memory, #alerts, #focus, #openBook, #openExpenses, .day-action, .task-link, #restart, #home, #resume, #refresh, .mail-actions button, .player-actions button')
     .forEach(button => button.disabled = !ready);
   $('logout').disabled = !live && !ready;
 }
@@ -73,6 +73,7 @@ function lock() {
   Studio.clear();
   Day.clear();
   Expenses.clear();
+  Notebook.clear();
   Alerts.clear();
   Panels.clear();
   $('drawer').close();
@@ -105,7 +106,7 @@ async function api(url, method='GET', data, signal) {
     lock();
     throw new Error(url === '/acceso' ? 'Clave incorrecta.' : 'Inicia sesión para continuar.');
   }
-  if (!response.ok && (url.startsWith('/spotify/') || url.startsWith('/gastos') || url === '/memoria' || url.startsWith('/voz/') || url.startsWith('/car/') || url.startsWith('/avisos') || url.startsWith('/pendientes') || url.startsWith('/contexto'))) {
+  if (!response.ok && (url.startsWith('/spotify/') || url.startsWith('/notas') || url.startsWith('/gastos') || url === '/memoria' || url.startsWith('/voz/') || url.startsWith('/car/') || url.startsWith('/avisos') || url.startsWith('/pendientes') || url.startsWith('/contexto'))) {
     const error = await response.json();
     if (typeof error.detail === 'string') throw new Error(error.detail);
   }
@@ -150,6 +151,7 @@ async function openSession() {
   Studio.start();
   openPhoneSettings();
   Expenses.start();
+  Notebook.start();
 }
 
 $('home').onclick = () => {
@@ -338,6 +340,12 @@ async function run(text, recording, conversation, signal) {
     const emailList = Boolean(data.correos?.mensajes?.length);
     keepPosition = emailList;
     const reply = emailList ? showEmails(data.correos) : message(data.resultado);
+    if (data.libreta) {
+      conversation?.close();
+      Notebook.open(data.libreta, data.resultado);
+      if (data.libreta==='tareas') Day.update();
+      return;
+    }
     if (data.gastos) {
       conversation?.close();
       Expenses.open(data.gastos);

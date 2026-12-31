@@ -80,6 +80,74 @@ class PersonalTest(unittest.TestCase):
         self.assertEqual(self.client.post("/pendientes",json={"titulo":"   "}).status_code,422)
         self.assertEqual(self.client.post("/pendientes",json={"titulo":"hola","vence":"2000-01-01T13:00"}).status_code,422)
 
+    def test_libreta_privada_y_versiones(self):
+        from uuid import uuid4
+        ruta = "/notas/" + uuid4().hex
+        datos = {"texto": "  Compra\nCafé y leche  ", "version": 0}
+        anon = TestClient(self.api.app, base_url="https://testserver")
+        self.addCleanup(anon.close)
+        self.assertEqual(anon.get("/notas").status_code, 401)
+        self.assertEqual(anon.put(ruta, json=datos).status_code, 401)
+        self.assertEqual(anon.delete(ruta+"?version=1").status_code, 401)
+        for valor in ("   ", "a"*12001):
+            self.assertEqual(self.client.put(ruta, json={**datos,"texto":valor}).status_code, 422)
+        self.assertEqual(self.client.put(ruta, json=datos).json()["version"], 1)
+        self.addCleanup(self.client.delete, ruta+"?version=2")
+        self.assertEqual(self.client.put(ruta, json=datos).status_code, 409)
+        otra = self.nueva()
+        lista = otra.get("/notas")
+        self.assertEqual(lista.headers["cache-control"], "no-store")
+        nota = next(n for n in lista.json()["notas"] if ruta.endswith(n["id"]))
+        self.assertEqual(nota["texto"], "Compra\nCafé y leche")
+        datos.update(texto="Café descafeinado", version=1, fijada=True)
+        self.assertEqual(otra.put(ruta, json=datos).json()["version"], 2)
+        self.assertEqual(self.client.put(ruta,json=datos).status_code, 409)
+        self.assertEqual(self.client.delete(ruta+"?version=1").status_code, 409)
+        self.assertEqual(self.client.get("/notas").json()["notas"][0]["texto"],datos["texto"])
+        self.assertTrue(self.client.delete(ruta+"?version=2").json()["ok"])
+        self.assertEqual(otra.put(ruta, json=datos).status_code, 409)
+
+    def test_libreta_comandos_sin_historial(self):
+        with patch.object(self.api.session, "recordar_turno") as historial, patch.object(
+                self.brain.client.responses, "create", side_effect=AssertionError("No consultar al modelo")):
+            for filtro in ("notas", "tareas", "notas y tareas"):
+                r = self.comando("Jarvis, muéstrame mis "+filtro+".")
+                self.assertEqual(r["libreta"], "todo" if " y " in filtro else filtro)
+            r = self.comando("Jarvis, guarda una nota, Llamar a Ana mañana a las 9.")
+            self.assertEqual(r["libreta"], "notas")
+            self.assertEqual(r["texto_voz"], "")
+            items = self.client.get("/notas").json()
+            nota = next(n for n in items["notas"] if n["texto"]=="Llamar a Ana mañana a las 9.")
+            self.addCleanup(self.client.delete, "/notas/"+nota["id"]+"?version=1")
+            self.assertFalse(any("Llamar a Ana" in t["titulo"] for t in items["tareas"]))
+            r = self.comando("Crea una tarea llamar al taller mañana a las nueve")
+            self.assertEqual(r["libreta"], "tareas")
+            tarea = next(t for t in self.client.get("/notas").json()["tareas"] if t["titulo"]=="llamar al taller")
+            self.addCleanup(self.client.delete, "/pendientes/"+tarea["id"])
+            self.assertTrue(tarea["vence"])
+            self.assertIn(tarea, self.client.get("/avisos").json()["pendientes"])
+            historial.assert_not_called()
+
+    def test_libreta_editar_tarea(self):
+        clave = self.client.post("/pendientes", json={"titulo":"Compras"}).json()["id"]
+        ruta = "/pendientes/"+clave
+        self.addCleanup(self.client.delete, ruta)
+        def actual():
+            return next(t for t in self.client.get("/notas").json()["tareas"] if t["id"]==clave)
+        datos = {"titulo":"Ir al mercado","anterior":"Compras","aviso_anterior":None}
+        self.assertEqual(self.client.put(ruta,json={**datos,"vence":"2000-01-01T12:00"}).status_code,422)
+        datos["vence"]="2090-02-12T11:00"
+        self.assertTrue(self.client.put(ruta,json=datos).json()["ok"])
+        self.assertEqual(self.client.put(ruta,json=datos).status_code,409)
+        self.assertTrue(actual()["vence"])
+        datos.update(vence=None,anterior=actual()["titulo"],aviso_anterior=actual()["vence"])
+        self.assertTrue(self.client.put(ruta,json=datos).json()["ok"])
+        self.assertIsNone(actual()["vence"])
+        self.client.patch(ruta,json={"accion":"completar"})
+        self.assertTrue(actual()["hecha"])
+        datos["aviso_anterior"]=None
+        self.assertEqual(self.client.put(ruta,json=datos).status_code,409)
+
     def test_plan_privado_y_confirmado(self):
         from datetime import datetime, timedelta
         from services.alert_service import CDMX, almacen
@@ -424,7 +492,7 @@ class PersonalTest(unittest.TestCase):
 
     def test_despliegue(self):
         with TestClient(self.api.app, base_url="https://testserver") as anon:
-            self.assertEqual(anon.get("/").json()["version"],"3.6.1")
+            self.assertEqual(anon.get("/").json()["version"],"3.7.0")
             page = anon.get("/web/")
             self.assertIn("frame-ancestors 'none'",page.headers["content-security-policy"])
             self.assertEqual(page.headers["cache-control"],"no-store")
