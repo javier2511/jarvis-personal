@@ -40,7 +40,7 @@ from services.routine_service import RoutineService
 # APLICACIÓN Y SERVICIOS
 # -----------------------------------------------------------------------------
 
-app = FastAPI(title="Jarvis API", version="3.6.0", lifespan=alerts.ciclo)
+app = FastAPI(title="Jarvis API", version="3.6.1", lifespan=alerts.ciclo)
 app.middleware("http")(personal.acceso_privado)
 app.include_router(personal.router)
 app.include_router(access.router)

@@ -39,12 +39,15 @@ const Expenses = (() => {
   function list() {
     const filter=choice('expenseFilters'), root=el('movements');
     root.replaceChildren();
+    el('myAdvances').setAttribute('aria-pressed',String(filter==='adelanto'));
+    el('addExpense').lastChild.textContent=filter==='adelanto'?'Nuevo adelanto':'Nuevo gasto';
     for (const item of data.movimientos) {
       if (filter!=='todos' && filter!==item.tipo) continue;
       const row = create('button',null,'movement');
       row.dataset.kind = item.tipo;
       const [symbol,detail] = {
         personal:['wallet','Personal · '+item.categoria],
+        adelanto:['moneyAdvance','Pagué por ella · '+item.categoria],
         compartido:['moneyPeople',(item.pago==='yo'?'Pagué yo':'Pagó ella')+' · '+item.categoria],
         abono:['moneySwap',item.pago==='yo'?'Le aboné':'Me abonó']
       }[item.tipo];
@@ -65,7 +68,8 @@ const Expenses = (() => {
     if (!root.childElementCount) {
       const empty=create('div',null,'emptyLedger');
       empty.append(create('strong',filter==='todos'?'Sin movimientos este mes':'Sin movimientos en este filtro'));
-      if (!data.movimientos.length) empty.append(create('p','Toca Nuevo gasto o dile a Jarvis «Anota un gasto compartido de 600 en cena».'));
+      if (filter==='adelanto') empty.append(create('p','Anota lo que pagaste por ella. Cuando te devuelva dinero, usa Registrar abono.'));
+      else if (!data.movimientos.length) empty.append(create('p','Toca Nuevo gasto o dile a Jarvis «Anota un gasto compartido de 600 en cena».'));
       root.append(empty);
     }
   }
@@ -80,6 +84,7 @@ const Expenses = (() => {
     el('netLabel').dataset.sign=Math.sign(data.saldo);
     el('mySpent').textContent=money(data.mi_gasto);
     el('bothSpent').textContent=money(data.compartido);
+    el('advancedTotal').textContent=money(data.adelantado);
     el('monthLabel').textContent=title(monthName.format(new Date(data.mes+'-01T12:00')));
     el('monthForward').disabled=data.mes>=data.hoy.slice(0,7);
     el('monthBack').disabled=data.mes==='1000-01';
@@ -119,7 +124,8 @@ const Expenses = (() => {
     const type=kind(), shared=type==='compartido', transfer=type==='abono';
     const mine=choice('expenseWho')==='yo', automatic=choice('expenseMode')==='mitad';
     el('expenseTypes').hidden=transfer;
-    el('expensePayer').hidden=type==='personal';
+    el('expensePayer').hidden=!shared && !transfer;
+    el('advanceHint').hidden=type!=='adelanto';
     el('expenseSplit').hidden=!shared;
     el('expenseCategoryLabel').hidden=transfer;
     el('partialLabel').hidden=automatic;
@@ -135,11 +141,12 @@ const Expenses = (() => {
       effect.textContent=!total?'Usa pesos y hasta dos decimales, sin separador de miles.':'Mi parte debe estar entre cero y el total.';
       return;
     }
-    const delta=shared?(mine?total-part:-part):transfer?(mine?total:-total):0;
+    const delta=type==='adelanto'?total:shared?(mine?total-part:-part):transfer?(mine?total:-total):0;
     const net=data.saldo-(entry.saldo||0)+delta;
     effect.textContent=type==='personal' && !entry.saldo?'Solo se suma a tus gastos.':
       net===0?'Con este movimiento quedan a mano.':
       (net>0?'Después, ella te deberá ':'Después, le deberás ')+money(Math.abs(net))+'.';
+    if (type==='adelanto') effect.textContent+=' Tu gasto del mes no aumenta.';
     if (transfer) effect.textContent+=' El abono solo registra un pago ya hecho.';
   }
   function edit(item={}) {
@@ -165,7 +172,11 @@ const Expenses = (() => {
     el('expenseDate').value=item.fecha||data.hoy;
     preview();
   }
-  el('addExpense').onclick=()=>edit();
+  el('myAdvances').onclick=()=>{
+    choice('expenseFilters',choice('expenseFilters')==='adelanto'?'todos':'adelanto');
+    list();
+  };
+  el('addExpense').onclick=()=>edit(choice('expenseFilters')==='adelanto'?{tipo:'adelanto'}:{});
   el('addTransfer').onclick=()=>edit({tipo:'abono'});
   el('expenseCancel').onclick=showLedger;
   amount.oninput=partial.oninput=preview;
@@ -182,7 +193,7 @@ const Expenses = (() => {
       await api('/gastos/'+entry.id+(payload?'':'?version='+entry.version),payload?'PUT':'DELETE',payload);
       if (!name || !panel.open || seq!==request) return;
       busy(false);
-      choice('expenseFilters','todos');
+      choice('expenseFilters',payload?.tipo==='adelanto' && choice('expenseFilters')==='adelanto'?'adelanto':'todos');
       await load(payload?payload.fecha.slice(0,7):data.mes,null,payload?'Movimiento guardado.':'Movimiento eliminado.');
     } catch(e) {
       if (!name || !panel.open || seq!==request) return;
@@ -200,7 +211,7 @@ const Expenses = (() => {
     if (!concepto) { el('expenseName').value=''; el('expenseName').reportValidity(); return; }
     if (custom && (mi_parte===null || mi_parte>total)) return partial.focus();
     save({version:entry.version,tipo,total,concepto,mi_parte,fecha:el('expenseDate').value,
-      pago:tipo==='personal'?'yo':choice('expenseWho'),categoria:el('expenseCategory').value});
+      pago:['personal','adelanto'].includes(tipo)?'yo':choice('expenseWho'),categoria:el('expenseCategory').value});
   };
   el('expenseDelete').onclick=()=>{
     if (entry.version && confirm('¿Eliminar «'+entry.concepto+'» por '+money(entry.total)+' y recalcular el saldo?')) save(null);
@@ -215,7 +226,7 @@ const Expenses = (() => {
     el('movements').replaceChildren();
     el('expenseCategory').replaceChildren();
     el('monthLabel').textContent='';
-    for (const id of ['netBalance','netLabel','mySpent','bothSpent','expenseNote','mySplit','herSplit','expenseEffect']) el(id).textContent='';
+    for (const id of ['netBalance','netLabel','mySpent','bothSpent','advancedTotal','expenseNote','mySplit','herSplit','expenseEffect']) el(id).textContent='';
     el('expenseHeading').textContent='Gastos';
     if (panel.open) panel.close();
   }
@@ -223,7 +234,7 @@ const Expenses = (() => {
     if (!name || panel.open) return;
     stopMicrophones();
     Access.stop();
-    choice('expenseFilters','todos');
+    choice('expenseFilters',draft?.filtro==='adelanto'?'adelanto':'todos');
     panel.showModal();
     load('',draft);
   }

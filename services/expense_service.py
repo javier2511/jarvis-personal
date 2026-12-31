@@ -20,7 +20,7 @@ class Movimiento(BaseModel):
     version: int = Field(strict=True, ge=0)
     fecha: date
     concepto: str = Field(min_length=1, max_length=100)
-    tipo: Literal["personal", "compartido", "abono"]
+    tipo: Literal["personal", "compartido", "adelanto", "abono"]
     pago: Literal["yo", "ella"]
     total: int = Field(strict=True, ge=1, le=MAXIMO)
     categoria: str = "Otros"
@@ -32,6 +32,8 @@ class Movimiento(BaseModel):
             raise ValueError("Elige una fecha válida hasta hoy.")
         if self.categoria not in CATEGORIAS:
             raise ValueError("Categoría desconocida.")
+        if self.tipo == "adelanto" and self.pago != "yo":
+            raise ValueError("Los adelantos son pagos tuyos por tu pareja.")
         if self.tipo == "personal" and self.pago != "yo":
             raise ValueError("Elige compartido para registrar lo que pagó tu pareja.")
         if self.mi_parte is not None and (self.tipo != "compartido" or self.mi_parte > self.total):
@@ -41,6 +43,9 @@ class Movimiento(BaseModel):
     def desglose(self):
         if self.tipo == "personal":
             return self.total, 0
+        if self.tipo == "adelanto":
+            # Javier cubrió el importe completo por su pareja. No es consumo propio.
+            return 0, self.total
         if self.tipo == "abono":
             # Si yo le pago a ella, reduzco mi deuda. El abono no es otro gasto.
             return 0, self.total if self.pago == "yo" else -self.total
@@ -62,6 +67,7 @@ def consultar(mes: Annotated[str | None, Query(pattern=MES)] = None):
         saldo = db.execute("SELECT COALESCE(SUM(saldo),0) FROM gastos").fetchone()[0]
     return {"mes":mes, "hoy":hoy, "categorias":CATEGORIAS, "movimientos":filas, "saldo":saldo,
             "mi_gasto":sum(r["parte"] for r in filas),
+            "adelantado":sum(r["total"] for r in filas if r["tipo"] == "adelanto"),
             "compartido":sum(r["total"] for r in filas if r["tipo"] == "compartido")}
 
 
@@ -99,11 +105,27 @@ def orden(texto):
     frase = re.sub(r"^(?:oye[ ,]+)?jarvis[ ,]+", "", texto.strip(), flags=re.I).strip(" .¡!¿?")
     if re.fullmatch(r"(?:(?:abre|ver|muestra|muéstrame) )?(?:mis )?gastos", frase, re.I):
         return {"vista":"historial"}
+    if re.fullmatch(r"(?:(?:abre|ver|muestra|muéstrame) )?(?:mis )?adelantos", frase, re.I):
+        return {"vista":"historial","filtro":"adelanto"}
+    # La expresión explícita «por ella» reserva el 100 % para la pareja.
+    prefijo = r"(?:anota|registra|agrega|añade)(?: un)?"
+    pareja = r"(?:por|para) (?:ella|mi novia|mi pareja)"
+    inicio = re.match(rf"^(?:{prefijo} (?:adelanto|gasto {pareja})|pagu[ée] {pareja})(?= |$)", frase, re.I)
+    adelanto = bool(inicio)
+    if inicio:
+        resto = re.sub(r"^(?:de |por )?", "", frase[inicio.end():].strip(), flags=re.I)
+        frase = "Pagué " + resto
+    if re.match(rf"^(?:pagu[ée]|{prefijo} gasto) ", frase, re.I):
+        frase, veces = re.subn(rf"[, ]+{pareja}(?=[, ]|$)[, ]*", " ", frase, count=1, flags=re.I)
+        adelanto = adelanto or bool(veces)
+        frase = frase.strip()
     patron = (r"(?:(?:anota|registra|agrega|añade)(?: un)? (?:gasto|gastos)(?: (compartido|personal))?"
               r"(?: de)?|gast[ée]|pagu[ée]|(mi novia|ella) pag[óo])"
               r"\s*\$?\s*([0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]{1,2})?|[0-9]+(?:[.,][0-9]{1,2})?)(?:\s*(?:pesos|mxn))?(?:\s+(?:en |de |por )?(.+))?")
     m = re.fullmatch(patron, frase, re.I)
     if not m:
+        if adelanto:
+            return {"vista":"nuevo","tipo":"adelanto","pago":"yo"}
         if re.match(r"^(?:anota|registra|agrega|añade)(?: un)? gastos?\b", frase, re.I):
             return {"vista":"nuevo"}
         return None
@@ -115,6 +137,8 @@ def orden(texto):
     if total < 1 or total > MAXIMO:
         return {"vista":"nuevo"}
     concepto = concepto or ""
+    if adelanto:
+        return {"vista":"nuevo","tipo":"adelanto","pago":"yo","total":total,"concepto":concepto}
     cierre = re.search(r"[, ]+(?:(con mi novia|a medias|entre los dos|compartido)|pag[óo] (mi novia|ella))$", concepto, re.I)
     if cierre:
         concepto = concepto[:cierre.start()]

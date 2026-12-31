@@ -382,9 +382,49 @@ class PersonalTest(unittest.TestCase):
         self.assertEqual(self.client.get("/gastos?mes=2025-13").status_code,422)
         self.assertFalse(self.client.get("/gastos").json()["movimientos"])
 
+    def test_adelanto_completo_no_es_consumo_propio_ni_compartido(self):
+        gasto = self.cuentas()
+        ruta = "/gastos/"+secrets.token_hex(16)
+        datos = dict(gasto,tipo="adelanto")
+        for invalido in [{"pago":"ella"}, {"mi_parte":0}]:
+            self.assertEqual(self.client.put(ruta,json=dict(datos,**invalido)).status_code,422)
+        self.assertEqual(self.client.put(ruta,json=datos).status_code,200)
+        resumen = self.client.get("/gastos").json()
+        self.assertEqual(resumen["adelantado"],50001)
+        self.assertEqual(resumen["saldo"],50001)
+        self.assertEqual(resumen["mi_gasto"],0)
+        self.assertEqual(resumen["compartido"],0)
+        abono = dict(gasto,tipo="abono",pago="ella",total=20000)
+        self.assertEqual(self.client.put("/gastos/"+secrets.token_hex(16),json=abono).status_code,200)
+        resumen = self.client.get("/gastos").json()
+        self.assertEqual(resumen["saldo"],30001)
+        self.assertEqual(resumen["adelantado"],50001)
+        anterior = self.client.get("/gastos?mes=2026-01").json()
+        self.assertEqual(anterior["adelantado"],0)
+        self.assertEqual(anterior["saldo"],30001)
+        self.assertEqual(self.client.put(ruta,json=dict(gasto,version=1)).status_code,200)
+        resumen = self.client.get("/gastos").json()
+        self.assertEqual(resumen["adelantado"],0)
+        self.assertEqual(resumen["saldo"],5000)
+        self.assertEqual(resumen["mi_gasto"],25001)
+
+    def test_adelantos_por_voz_solo_abren_borrador(self):
+        self.cuentas()
+        with patch.object(self.api.jarvis,"procesar_comando") as ai:
+            for frase in ["Pagué 500 por ella en farmacia", "Pagué por mi novia 500 en farmacia",
+                          "Jarvis, anota un adelanto de 500 pesos en farmacia",
+                          "Pagué 500 en farmacia por mi pareja"]:
+                self.assertEqual(self.comando(frase)["gastos"],
+                                 {"vista":"nuevo","tipo":"adelanto","pago":"yo","total":50000,"concepto":"farmacia"})
+            self.assertEqual(self.comando("Ver mis adelantos")["gastos"]["filtro"],"adelanto")
+            self.assertEqual(self.comando("Mi novia pagó 500 en farmacia")["gastos"]["tipo"],"compartido")
+            ai.assert_not_called()
+        self.assertFalse(self.client.get("/gastos").json()["movimientos"])
+        self.assertFalse(self.client.get("/sesion").json()["turnos"])
+
     def test_despliegue(self):
         with TestClient(self.api.app, base_url="https://testserver") as anon:
-            self.assertEqual(anon.get("/").json()["version"],"3.6.0")
+            self.assertEqual(anon.get("/").json()["version"],"3.6.1")
             page = anon.get("/web/")
             self.assertIn("frame-ancestors 'none'",page.headers["content-security-policy"])
             self.assertEqual(page.headers["cache-control"],"no-store")

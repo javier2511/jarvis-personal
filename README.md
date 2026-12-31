@@ -1,13 +1,14 @@
-# Jarvis personal · versión 3.6.0
+# Jarvis personal · versión 3.6.1
 
 La página está en `/web/`. La ruta `/` responde con el estado de la API.
 
-## Gastos en la versión 3.6.0
+## Gastos en la versión 3.6.1
 
 Abre **Gastos** junto a **Mi día** o entra en `/web/#gastos`. El registro pertenece a la cuenta privada de Jarvis. Todos los importes están en pesos mexicanos. La fecha inicial es hoy en Ciudad de México.
 
 - **Nuevo gasto → Personal** suma el importe completo a tu gasto del mes.
 - **Nuevo gasto → En pareja** pide quién pagó. Con 50 / 50, si sobra un centavo lo absorbe quien pagó. En **Personalizado** escribe cuánto te toca en pesos y Jarvis asigna el resto a tu pareja.
+- **Nuevo gasto → Pagué por ella** registra dinero que adelantaste por tu pareja. El importe completo aumenta el saldo a tu favor sin sumarse a tu consumo ni al gasto compartido. **Adelantos del mes** muestra el total que adelantaste antes de descontar devoluciones. Tócalo para filtrar y añadir otro adelanto. Puedes decir «Pagué 500 por ella en farmacia» o «Ver mis adelantos». Es un registro privado del propietario. No crea cuentas ni avisa a nadie.
 - **Registrar abono** anota dinero que uno ya devolvió al otro. El abono ajusta el saldo sin aumentar el gasto mensual. Jarvis no mueve dinero.
 - El saldo entre los dos incluye todos los meses. **Mi gasto del mes** suma tus gastos personales y tu parte de los compartidos. **Gastos compartidos** muestra el importe completo de los gastos en pareja. Usa las flechas para cambiar de mes y toca un movimiento para editarlo o eliminarlo con confirmación.
 

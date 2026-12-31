@@ -27,6 +27,7 @@
 <body class="locked" data-state="idle">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <symbol id="wallet" viewBox="0 0 24 24"><path d="M19 7V4a1 1 0 0 0-1.2-1L5 5.3A2.5 2.5 0 0 0 3 8v10a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-3M4 7h16a1 1 0 0 1 1 1v3"/><path d="M22 11h-5a2.5 2.5 0 1 0 0 5h5zM17.5 13.5h.1"/></symbol>
+    <symbol id="moneyAdvance" viewBox="0 0 24 24"><path d="M4 11a4.5 4.5 0 1 1 8-4 4.5 4.5 0 1 1 8 4l-8 8z"/><path d="M3 22h18"/></symbol>
     <symbol id="moneySwap" viewBox="0 0 24 24"><path d="M3 8h17l-4-4M21 16H4l4 4"/></symbol>
     <symbol id="moneyPeople" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 4 5v1"/></symbol>
     <symbol id="focusIcon" viewBox="0 0 24 24"><path d="M4 9V5a1 1 0 0 1 1-1h4m6 0h4a1 1 0 0 1 1 1v4m0 6v4a1 1 0 0 1-1 1h-4m-6 0H5a1 1 0 0 1-1-1v-4"/><circle cx="12" cy="12" r="3"/></symbol>
@@ -57,7 +58,7 @@
   <header>
     <div class="brand">
       <svg viewBox="0 0 42 44" aria-hidden="true"><path d="M4 24V12L21 2l17 10v20L21 42 5 32" stroke-width="2.6"/><path d="M14 13h14v15l-7 4-9-5" stroke-width="4"/></svg>
-      JARVIS <small>3.6.0</small>
+      JARVIS <small>3.6.1</small>
     </div>
     <div class="tools">
     <nav class="private">
@@ -206,11 +207,17 @@
         <div><span>Mi gasto del mes</span><strong id="mySpent"></strong><small>Personal + mi parte</small></div>
         <div><span>Gastos compartidos</span><strong id="bothSpent"></strong><small>Total de los dos</small></div>
       </div>
+      <button id="myAdvances" type="button" aria-label="Ver adelantos del mes">
+        <span class="movementIcon"><svg><use href="#moneyAdvance"/></svg></span>
+        <span>Pagué por ella<small>Adelantos del mes</small></span>
+        <strong id="advancedTotal"></strong><span aria-hidden="true">›</span>
+      </button>
       <div class="ledgerHead"><h3>Movimientos</h3><button id="reloadLedger" aria-label="Actualizar gastos"><svg><use href="#refreshIcon"/></svg></button></div>
       <div class="choiceRow" id="expenseFilters" role="group" aria-label="Filtrar movimientos">
         <button data-value="todos" aria-pressed="true">Todos</button>
         <button data-value="compartido">En pareja</button>
         <button data-value="personal">Míos</button>
+        <button data-value="adelanto">Adelantos</button>
         <button data-value="abono">Abonos</button>
       </div>
       <div id="movements"></div>
@@ -219,7 +226,9 @@
       <div class="choiceRow" id="expenseTypes" role="group" aria-label="Tipo de gasto">
         <button type="button" data-value="personal">Personal</button>
         <button type="button" data-value="compartido">En pareja</button>
+        <button type="button" data-value="adelanto">Pagué por ella</button>
       </div>
+      <p id="advanceHint" hidden>Ella te debe el importe completo. Solo tú puedes ver este registro.</p>
       <div class="amountBox">
         <label for="expenseAmount" id="expenseTotalLabel">Importe total</label>
         <div><span>$</span><input id="expenseAmount" type="text" inputmode="decimal" maxlength="12" placeholder="0.00" required><span>MXN</span></div>
